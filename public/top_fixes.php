@@ -46,6 +46,15 @@ $scoreAfter = VulnerabilityRepository::riskScoreFor(max(0.0, $totalPoints - $hea
 
 $tagQuery = $viewTagId !== null ? ['view_tag' => $viewTagId] : [];
 
+// Column-heading sort (Helpers::sortLink(), as on Assets and
+// Vulnerabilities). Applied after the headline above, which is always about
+// the top N by risk; sorting only re-orders the rows on show. No sort = the
+// risk order, which the # heading then shows as its own.
+$sort = isset($_GET['sort']) && in_array($_GET['sort'], VulnerabilityRepository::TOP_FIX_SORTS, true) ? (string)$_GET['sort'] : null;
+$dir  = isset($_GET['dir']) && strtolower((string)$_GET['dir']) === 'desc' ? 'desc' : 'asc';
+$fixes = VulnerabilityRepository::sortTopFixes($fixes, $sort, $dir);
+$sortShown = $sort ?? 'rank';
+
 $pct = static fn (float $v): string => $v >= 10 ? number_format($v, 0) . '%' : number_format($v, 1) . '%';
 
 $pageTitle = 'Top fixes';
@@ -79,6 +88,10 @@ require __DIR__ . '/../src/views/header.php';
             <?php endforeach; ?>
         </select>
     </label>
+    <?php if ($sort !== null): ?>
+    <input type="hidden" name="sort" value="<?= Helpers::e($sort) ?>">
+    <input type="hidden" name="dir" value="<?= Helpers::e($dir) ?>">
+    <?php endif; ?>
     <noscript><button type="submit" class="btn btn-secondary">Apply</button></noscript>
 </form>
 
@@ -104,28 +117,28 @@ require __DIR__ . '/../src/views/header.php';
 <table class="vuln-table top-fixes-table">
     <thead>
         <tr>
-            <th class="col-num">#</th>
-            <th>QID</th>
-            <th>Title</th>
-            <th>Severity</th>
-            <th class="col-num">CVSS</th>
-            <th class="col-num">EPSS</th>
-            <th class="col-num">Assets</th>
-            <th class="col-share">Share of risk</th>
-            <th class="col-num" title="Running total: fixing this row and every row above it">Cumulative</th>
+            <th class="col-num" title="Rank by risk removed"><?= Helpers::sortLink('#', 'rank', $sortShown, $dir) ?></th>
+            <th><?= Helpers::sortLink('QID', 'qid', $sortShown, $dir) ?></th>
+            <th><?= Helpers::sortLink('Title', 'title', $sortShown, $dir) ?></th>
+            <th><?= Helpers::sortLink('Severity', 'severity', $sortShown, $dir) ?></th>
+            <th class="col-num"><?= Helpers::sortLink('CVSS', 'cvss', $sortShown, $dir) ?></th>
+            <th class="col-num"><?= Helpers::sortLink('EPSS', 'epss', $sortShown, $dir) ?></th>
+            <th class="col-num"><?= Helpers::sortLink('Assets', 'assets', $sortShown, $dir) ?></th>
+            <th class="col-share"><?= Helpers::sortLink('Share of risk', 'share', $sortShown, $dir) ?></th>
+            <th class="col-num" title="Running total: fixing this row and every row above it, in the order shown">Cumulative</th>
         </tr>
     </thead>
     <tbody>
         <?php
         $cumulative = 0.0;
-        foreach ($fixes as $i => $fix):
+        foreach ($fixes as $fix):
             $share = $totalPoints > 0 ? 100 * $fix['risk_points'] / $totalPoints : 0.0;
             $cumulative += $share;
             $sevLevel = $fix['severity_level'];
             $href = '/vulnerabilities?' . http_build_query($tagQuery + ['qid' => $fix['qid']]);
         ?>
         <tr data-href="<?= Helpers::e($href) ?>">
-            <td class="mono col-num"><?= $i + 1 ?></td>
+            <td class="mono col-num"><?= (int)$fix['rank'] ?></td>
             <td class="mono"><a href="<?= Helpers::e($href) ?>"><?= $fix['qid'] ?></a></td>
             <td>
                 <a href="<?= Helpers::e($href) ?>"><?= Helpers::e($fix['title'] !== '' ? $fix['title'] : 'QID ' . $fix['qid']) ?></a>

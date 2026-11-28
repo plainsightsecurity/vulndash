@@ -56,3 +56,31 @@ test('score after fixing uses the gauge curve', function () {
     eq(V::riskScoreFor((float)$risk['risk_points'], $risk['assets']), $risk['score']);
     eq(V::riskScoreFor(0.0, 3), 0);
 });
+
+test('column sorting re-orders the same rows and keeps each risk rank', function () {
+    seed_estate();
+    $fixes = V::getTopFixes([], true);   // 5001 Critical, 5002 High, 5003 Medium, 5004 Low
+    $qids = fn (?string $sort, string $dir) => array_column(V::sortTopFixes($fixes, $sort, $dir), 'qid');
+
+    eq($qids(null, 'asc'), [5001, 5002, 5003, 5004], 'no sort = risk order');
+    eq(array_column(V::sortTopFixes($fixes, null, 'asc'), 'rank'), [1, 2, 3, 4]);
+    eq($qids('rank', 'desc'), [5004, 5003, 5002, 5001]);
+    eq($qids('cvss', 'asc'), [5004, 5003, 5002, 5001]);
+    eq($qids('severity', 'desc'), [5001, 5002, 5003, 5004]);
+    eq($qids('title', 'asc'), [5001, 5002, 5004, 5003], 'Critical, High, Low, Medium');
+    eq($qids('share', 'asc'), [5004, 5003, 5002, 5001]);
+    eq(array_column(V::sortTopFixes($fixes, 'cvss', 'asc'), 'rank'), [4, 3, 2, 1], 'rank travels with its row');
+    // seed_estate() gives 5004 no EPSS: last in both directions.
+    eq($qids('epss', 'asc'), [5003, 5002, 5001, 5004]);
+    eq($qids('epss', 'desc'), [5001, 5002, 5003, 5004]);
+    eq($qids('nonsense', 'desc'), [5001, 5002, 5003, 5004], 'unknown key ignored');
+});
+
+test('the page sorts by a clicked heading and keeps the sort when the limit changes', function () {
+    seed_estate();
+    $out = render_page('top_fixes.php', 'sort=cvss&dir=asc', 'admin');
+    ok(!str_contains($out, 'PHPERR'), $out);
+    ok(strpos($out, 'Low banner disclosure') < strpos($out, 'Critical remote code execution'), 'lowest CVSS first');
+    ok(str_contains($out, 'name="sort" value="cvss"'), 'limit form carries the sort');
+    ok(str_contains($out, 'sort=cvss&amp;dir=desc'), 'CVSS heading now flips to descending');
+});

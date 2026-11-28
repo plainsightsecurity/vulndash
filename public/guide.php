@@ -358,7 +358,7 @@ require __DIR__ . '/../src/views/header.php';
 <!-- ================================================================== -->
 <section class="guide-section" id="top-fixes">
     <h2>Top fixes</h2>
-    <p>The vulnerabilities that would take the most off your risk score if patched everywhere they appear, ranked by severity, active exploitation and how many assets have them. Choose to show the top 25, 50 or 100.</p>
+    <p>The vulnerabilities that would take the most off your risk score if patched everywhere they appear, ranked by severity, active exploitation and how many assets have them. Choose to show the top 25, 50 or 100, and click a column heading to re-order the list - the # column keeps each fix's place in the risk ranking.</p>
     <div class="guide-example" inert>
         <span class="guide-example-label">Example</span>
         <p class="report-summary-line report-summary-count">Fixing the top 10 would remove 58% of the risk behind your score, taking it from 62 to 31.</p>
