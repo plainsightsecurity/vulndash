@@ -131,7 +131,11 @@ $appName = Config::get('app.name') ?? 'Vulnerability Management Dashboard';
                     <?php foreach ($accountLinks as $href => $label): ?>
                     <a href="<?= $href ?>"<?= $navPath === $href ? ' aria-current="page"' : '' ?>><?= $label ?></a>
                     <?php endforeach; ?>
-                    <a href="/logout" class="account-menu-logout">Log out</a>
+                    <?php // A form, not a link: logout.php only signs out on a POST with the CSRF token. ?>
+                    <form method="post" action="/logout" class="account-menu-logout-form">
+                        <input type="hidden" name="csrf_token" value="<?= Helpers::e(Helpers::csrfToken()) ?>">
+                        <button type="submit" class="account-menu-logout">Log out</button>
+                    </form>
                 </div>
             </div>
             <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle light and dark mode" title="Toggle light and dark mode">

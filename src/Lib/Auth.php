@@ -650,7 +650,9 @@ class Auth
                 $params['httponly']
             );
         }
-        session_destroy();
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
     }
 
     public static function isAdmin(): bool

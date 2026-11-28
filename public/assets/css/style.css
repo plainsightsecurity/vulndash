@@ -395,14 +395,26 @@ html { scrollbar-gutter: stable; }
 .account-menu-panel[hidden] {
     display: none;
 }
-.account-menu-panel a {
+.account-menu-panel a,
+.account-menu-panel button.account-menu-logout {
     display: block;
     padding: 0.55rem 0.75rem;
     border-radius: calc(var(--radius) - 3px);
     color: var(--text-muted);
     white-space: nowrap;
 }
-.account-menu-panel a:hover {
+/* Log out is a <button> in a form (see public/logout.php): reset the
+   browser's button look so it matches the links above it. */
+.account-menu-panel button.account-menu-logout {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    font-size: inherit;
+    cursor: pointer;
+}
+.account-menu-panel a:hover,
+.account-menu-panel button.account-menu-logout:hover {
     background: var(--panel);
     color: var(--text);
     text-decoration: none;
@@ -421,9 +433,13 @@ html { scrollbar-gutter: stable; }
     padding-top: 0.6rem;
     border-top: 1px solid var(--hairline);
 }
-.account-menu-logout {
-    margin-top: 0.3rem;
+/* The divider sits on the form wrapper, so the button reset above can't
+   remove it. */
+.account-menu-logout-form {
+    margin: 0.3rem 0 0;
     border-top: 1px solid var(--hairline);
+}
+.account-menu-panel .account-menu-logout {
     border-radius: 0 !important;
     padding-top: 0.65rem !important;
 }
@@ -1506,19 +1522,22 @@ body.chart-fullscreen-open { overflow: hidden; }
         border-radius: 0;
         box-shadow: none;
     }
-    .account-menu-panel a {
+    .account-menu-panel a,
+    .account-menu-panel button.account-menu-logout {
         padding: 0.9rem 1.5rem 0.9rem 2.5rem;
         border-radius: 0;
         border-bottom: 1px solid var(--hairline);
         color: var(--text);
     }
-    .account-menu-panel a:hover { background: var(--row-hover); }
+    .account-menu-panel a:hover,
+    .account-menu-panel button.account-menu-logout:hover { background: var(--row-hover); }
     .site-nav > a[aria-current="page"] { color: var(--signal); }
     .user-chip-role { margin-right: auto; }
     .site-nav > a[aria-current="page"]::after { display: none; }
     .account-menu-heading { padding: 0.7rem 1.5rem 0.3rem 2.5rem; }
     .account-menu-heading ~ .account-menu-heading { margin-top: 0; border-top: none; }
-    .account-menu-logout { margin-top: 0; border-top: none; padding-top: 0.9rem !important; }
+    .account-menu-logout-form { margin-top: 0; border-top: none; }
+    .account-menu-panel .account-menu-logout { padding-top: 0.9rem !important; }
 
     .site-nav > *:last-child { border-bottom: none; }
 }
