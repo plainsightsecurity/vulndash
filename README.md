@@ -461,27 +461,71 @@ Every job runs from the **www-data** crontab (`sudo crontab -u www-data -e`)
 and logs to `/var/log/vulndash/`. The current schedule:
 
 ```cron
+# Healthchecks.io project ping key - see "Monitoring from outside" below.
+# Leave empty and cron-run just runs each job.
+HC_PING_KEY=
+
 # Qualys limit: 25 calls per API version per 24h. The host sync is started every
 # 30 minutes but picks its own interval to fit the limit (src/Lib/ApiBudget.php).
 
 # --- Qualys syncs ---
-10 0,12 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_knowledge_base.php >> /var/log/vulndash/kb_sync.log 2>&1
-18,48 * * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_host_detections.php >> /var/log/vulndash/detection_sync.log 2>&1
-25 0,6,12,18 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/fetch_missing_kb_qids.php >> /var/log/vulndash/kb_missing_fetch.log 2>&1
-40 0,6,12,18 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/reconcile_asset_inventory.php --confirm >> /var/log/vulndash/asset_inventory_reconcile.log 2>&1
+10 0,12 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kb-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_knowledge_base.php >> /var/log/vulndash/kb_sync.log 2>&1
+18,48 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run host-detection-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_host_detections.php >> /var/log/vulndash/detection_sync.log 2>&1
+25 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kb-missing-fetch php /var/www/dashboard.plainsightsecurity.co.uk/scripts/fetch_missing_kb_qids.php >> /var/log/vulndash/kb_missing_fetch.log 2>&1
+40 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run asset-inventory-reconcile php /var/www/dashboard.plainsightsecurity.co.uk/scripts/reconcile_asset_inventory.php --confirm >> /var/log/vulndash/asset_inventory_reconcile.log 2>&1
 
 # --- Qualys queues (only call the API when something is queued) ---
-2,7,12,17,22,27,32,37,42,47,52,57 * * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_scan_requests.php >> /var/log/vulndash/scan_requests.log 2>&1
-17,37,57 * * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_agent_uninstalls.php --confirm >> /var/log/vulndash/deletion.log 2>&1
+2,7,12,17,22,27,32,37,42,47,52,57 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run scan-requests php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_scan_requests.php >> /var/log/vulndash/scan_requests.log 2>&1
+17,37,57 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run agent-uninstalls php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_agent_uninstalls.php --confirm >> /var/log/vulndash/deletion.log 2>&1
 
 # --- No Qualys calls ---
-30 0,6,12,18 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_exploit_intel.php >> /var/log/vulndash/exploit_intel.log 2>&1
-0 7 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_notifications.php >> /var/log/vulndash/notifications.log 2>&1
-55 * * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_kev_alerts.php >> /var/log/vulndash/kev_alerts.log 2>&1
-5,20,35,50 * * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_sync_alerts.php >> /var/log/vulndash/sync_alerts.log 2>&1
-5 7 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_expiry_alerts.php >> /var/log/vulndash/expiry_alerts.log 2>&1
-20 3 * * *  php /var/www/dashboard.plainsightsecurity.co.uk/scripts/prune_history.php >> /var/log/vulndash/prune_history.log 2>&1
+30 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run exploit-intel-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_exploit_intel.php >> /var/log/vulndash/exploit_intel.log 2>&1
+0 7 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run activity-notifications php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_notifications.php >> /var/log/vulndash/notifications.log 2>&1
+55 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kev-alerts php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_kev_alerts.php >> /var/log/vulndash/kev_alerts.log 2>&1
+5,20,35,50 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run sync-alerts php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_sync_alerts.php >> /var/log/vulndash/sync_alerts.log 2>&1
+5 7 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run expiry-alerts php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_expiry_alerts.php >> /var/log/vulndash/expiry_alerts.log 2>&1
+20 3 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run prune-history php /var/www/dashboard.plainsightsecurity.co.uk/scripts/prune_history.php >> /var/log/vulndash/prune_history.log 2>&1
 ```
+
+Each job runs through `scripts/cron-run <slug>`, which reports it to
+Healthchecks.io - see "Monitoring from outside" below. It passes the job's
+output and exit code through unchanged.
+
+### Monitoring from outside (Healthchecks.io)
+
+The dashboard's sync health card and alert emails come from this server, so
+they can't report the server itself being down, cron having stopped, or
+email delivery being broken. Healthchecks.io watches from outside: every job
+pings it when it starts and finishes (`scripts/cron-run`), and it alerts you
+when a job fails or doesn't run on schedule.
+
+1. Create a Healthchecks.io project (the free plan covers these 12 checks)
+   and add your email (or other alerts) under Integrations.
+2. Project Settings: create a **ping key** and a **read-write API key**.
+3. Put the ping key in the `HC_PING_KEY=` line at the top of the www-data
+   crontab, and make sure every job line uses `scripts/cron-run` as above.
+   Checks appear on each job's first run.
+4. Give each check its real schedule (otherwise Healthchecks.io expects it
+   daily) - dry run first, then `--confirm`:
+
+   ```
+   read -rsp 'Healthchecks.io read-write API key: ' HC_API_KEY; echo
+   sudo -u www-data env HC_API_KEY="$HC_API_KEY" php /var/www/dashboard.plainsightsecurity.co.uk/scripts/setup_healthchecks.php
+   sudo -u www-data env HC_API_KEY="$HC_API_KEY" php /var/www/dashboard.plainsightsecurity.co.uk/scripts/setup_healthchecks.php --confirm
+   unset HC_API_KEY
+   ```
+
+   (`read -s` keeps the key off the screen and out of your shell history.)
+
+   It reads the www-data crontab and sets each check's cron schedule
+   (Europe/London) and grace period (1 hour; 4 hours for `kb-sync`). Re-run
+   it after any crontab schedule change; it updates checks in place. The API
+   key is used for that run only - nothing stores it.
+
+A failed run shows the last 10 KB of the job's output on the check's page in
+Healthchecks.io. If Healthchecks.io itself can't be reached, jobs still run
+normally; `cron-run` notes it in the job's log. The backups (root's systemd
+timers) aren't covered - their status is on the dashboard.
 
 **Never run these scripts as root.** A lock file or log created by root
 can't be opened by the www-data cron job, which then stops silently - that's

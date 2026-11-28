@@ -1,0 +1,69 @@
+#!/bin/bash
+# Runs one cron job and reports it to Healthchecks.io (2026-11-28), so a job
+# that stops running - cron down, server down, a crash, a lock file it can't
+# open - is noticed from outside this server. The dashboard's own sync health
+# alerts can't do that: they are sent by the same server and its cron.
+#
+# Usage, in the www-data crontab (README "Cron jobs" has the full list):
+#
+#   HC_PING_KEY=your-project-ping-key
+#   18,48 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run host-detection-sync php /var/www/.../sync_host_detections.php >> /var/log/vulndash/detection_sync.log 2>&1
+#
+# The first argument is the check's slug; the rest is the command, run
+# unchanged. Its output still goes wherever the crontab line sends it, and
+# this exits with the command's own exit code.
+#
+# Pings (slug URLs: one ping key per Healthchecks.io project, no UUIDs):
+#   /start          before the command, with ?create=1 so a check that doesn't
+#                   exist yet is created (scripts/setup_healthchecks.php then
+#                   gives each one its real schedule)
+#   /<exit code>    after it: 0 is success, anything else a failure. The last
+#                   10 KB of output goes with it, so the alert shows why.
+# Both carry the same run ID (rid), so Healthchecks.io pairs them and shows how
+# long each run took.
+#
+# With HC_PING_KEY unset or empty this just runs the command - safe to put in
+# the crontab before the account exists. A ping that fails (Healthchecks.io
+# unreachable) is noted on stderr and never affects the job.
+#
+# HC_PING_URL overrides https://hc-ping.com (a self-hosted Healthchecks, or
+# the test suite's fake server).
+
+set -o pipefail
+
+if [ $# -lt 2 ]; then
+    echo "Usage: cron-run <slug> <command> [args...]" >&2
+    exit 64
+fi
+slug=$1
+shift
+
+if [ -z "${HC_PING_KEY:-}" ]; then
+    exec "$@"
+fi
+
+base="${HC_PING_URL:-https://hc-ping.com}/${HC_PING_KEY}/${slug}"
+rid=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "")
+
+ping() {   # ping <suffix> [-]   (a second argument "-" sends stdin as the body)
+    local url="${base}/$1?create=1${rid:+&rid=$rid}"
+    local args=(-fsS -m 10 --retry 3 -o /dev/null)
+    [ "${2:-}" = "-" ] && args+=(--data-binary @-)
+    curl "${args[@]}" "$url" 2>/dev/null || echo "cron-run: could not report '$1' for ${slug} to Healthchecks.io" >&2
+}
+
+ping start
+
+if ! out=$(mktemp 2>/dev/null); then   # no temp file: still run and report, just without the output
+    "$@"
+    status=$?
+    ping "$status"
+    exit "$status"
+fi
+trap 'rm -f -- "$out"' EXIT
+
+"$@" 2>&1 | tee "$out"
+status=${PIPESTATUS[0]}
+tail -c 10000 "$out" | ping "$status" -
+
+exit "$status"
