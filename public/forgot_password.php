@@ -57,7 +57,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $token = PasswordResetRepository::issue((int)$user['id'], PasswordResetRepository::PURPOSE_RESET);
                     $baseUrl = rtrim((string)(Config::get('app.base_url') ?? ''), '/');
                     $link = $baseUrl . '/reset_password?token=' . urlencode($token);
-                    Mailer::sendPasswordResetEmail($user['email'], $user['username'], $link);
+                    if (!Mailer::sendPasswordResetEmail($user['email'], $user['username'], $link)) {
+                        // Not sent, so don't let it count against the limits above.
+                        PasswordResetRepository::discard($token);
+                    }
                 }
                 AuditLog::record('account.password_reset_requested', ['user_id' => (int)$user['id'], 'username' => $user['username']]
                     + ($blocked !== null ? ['details' => ['email_sent' => false, 'reason' => $blocked]] : []));

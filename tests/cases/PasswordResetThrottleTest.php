@@ -103,3 +103,14 @@ test('the response floor pads only what is left of it', function () {
     eq(PasswordResetThrottle::remainingPadMicroseconds(100.0, 100.5), (int)round((PasswordResetThrottle::MIN_RESPONSE_SECONDS - 0.5) * 1_000_000));
     eq(PasswordResetThrottle::remainingPadMicroseconds(100.0, 100.0 + PasswordResetThrottle::MIN_RESPONSE_SECONDS + 3), 0);
 });
+
+test('a reset link whose email failed is discarded, so asking again works straight away', function () {
+    seed_estate();
+    // No VULNDASH_MAIL_LOG and no resend.api_key in the test config, so the send fails.
+    $out = render_page('forgot_password.php', '', 'anon', 'identifier=client');
+    ok(str_contains($out, RESET_SENT_TEXT), 'same confirmation');
+    eq((int)Database::getConnection()->query('SELECT COUNT(*) FROM password_reset_tokens')->fetchColumn(), 0, 'unsent link removed');
+    eq(PasswordResetThrottle::accountBlockReason(2), null, 'not held back by the cooldown');
+    [, $mail] = forgot_password_post('client');
+    eq(count($mail), 1, 'the retry is sent');
+});

@@ -57,8 +57,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $target = static fn (int $id, string $name): array => ['target_type' => 'user', 'target_id' => $id, 'target_label' => $name];
     $sendLink = static function (int $userId, string $email, string $username, bool $setup): bool {
         $purpose = $setup ? PasswordResetRepository::PURPOSE_SETUP : PasswordResetRepository::PURPOSE_RESET;
-        $link = rtrim((string)(Config::get('app.base_url') ?? ''), '/') . '/reset_password?token=' . urlencode(PasswordResetRepository::issue($userId, $purpose));
-        return $setup ? Mailer::sendPasswordSetupEmail($email, $username, $link) : Mailer::sendPasswordResetEmail($email, $username, $link);
+        $token = PasswordResetRepository::issue($userId, $purpose);
+        $link = rtrim((string)(Config::get('app.base_url') ?? ''), '/') . '/reset_password?token=' . urlencode($token);
+        $sent = $setup ? Mailer::sendPasswordSetupEmail($email, $username, $link) : Mailer::sendPasswordResetEmail($email, $username, $link);
+        if (!$sent) {
+            PasswordResetRepository::discard($token);   // not sent - see PasswordResetRepository::discard()
+        }
+        return $sent;
     };
 
     try {

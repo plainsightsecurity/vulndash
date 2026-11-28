@@ -217,3 +217,24 @@ PHP);
         rmdir($dir);
     }
 });
+
+test('an alert email nobody received is sent in full on the next run, not held back for 24 hours', function () {
+    seed_estate();
+    log_call('/fo/asset/host/', '2.0', 4);
+    $choice = ['interval' => 60, 'fits' => true, 'peak' => 14.0];
+    // No VULNDASH_MAIL_LOG and no resend.api_key in the test config, so the send fails.
+    eq(count(ApiBudgetAlerts::check(budget_inputs(), $choice, 30)), 2, 'interval change + low budget, not delivered');
+
+    $log = tempnam(sys_get_temp_dir(), 'vdmail');
+    putenv("VULNDASH_MAIL_LOG=$log");
+    try {
+        $lines = ApiBudgetAlerts::check(budget_inputs(), $choice, 60);
+        ok(str_contains($lines[0] ?? '', 'slowed from every 30 to every 60'), 'held interval change sent: ' . implode(' | ', $lines));
+        eq(count(array_filter($lines, fn ($l) => str_contains($l, 'Qualys reports 4 of 25'))), 1, 'low budget sent once, not duplicated');
+        eq(count(array_filter(explode("\n", (string)file_get_contents($log)))), 1, 'one email');
+        eq(ApiBudgetAlerts::check(budget_inputs(), $choice, 60), [], 'then quiet');
+    } finally {
+        putenv('VULNDASH_MAIL_LOG');
+        unlink($log);
+    }
+});

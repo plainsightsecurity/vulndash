@@ -30,9 +30,15 @@ function sendPasswordLink(int $userId, string $email, string $username, string $
     $baseUrl = rtrim((string)(Config::get('app.base_url') ?? ''), '/');
     $link = $baseUrl . '/reset_password?token=' . urlencode($token);
 
-    return $purpose === PasswordResetRepository::PURPOSE_SETUP
+    $sent = $purpose === PasswordResetRepository::PURPOSE_SETUP
         ? Mailer::sendPasswordSetupEmail($email, $username, $link)
         : Mailer::sendPasswordResetEmail($email, $username, $link);
+    if (!$sent) {
+        // Never reached them - don't count it against the forgot-password
+        // limits (PasswordResetThrottle), so a retry isn't held back.
+        PasswordResetRepository::discard($token);
+    }
+    return $sent;
 }
 
 Auth::requireAdmin();

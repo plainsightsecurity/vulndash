@@ -109,6 +109,19 @@ final class PasswordResetRepository
             ->execute(['id' => $tokenId]);
     }
 
+    /**
+     * Deletes a token whose email never went out (Mailer returned false), so
+     * it doesn't count towards PasswordResetThrottle's per-account limits and
+     * the person can simply ask again. Tokens that were emailed are kept,
+     * used or not - those limits count them.
+     */
+    public static function discard(string $token): void
+    {
+        $selector = explode('.', $token, 2)[0];
+        Database::getConnection()->prepare('DELETE FROM password_reset_tokens WHERE selector = :selector AND used_at IS NULL')
+            ->execute(['selector' => $selector]);
+    }
+
     /** Marks every outstanding, unused token for a user as spent - see issue()'s docblock for why. */
     public static function invalidateForUser(int $userId): void
     {
