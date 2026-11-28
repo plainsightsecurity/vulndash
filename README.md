@@ -88,9 +88,13 @@ deploy-dashboard
 ```
 
 `/usr/local/bin/deploy-dashboard` runs `git pull --ff-only` as `www-data`,
-prints the new commit and the files changed, and lists any newly added
-files under `database/migrations/`. Apply those with the migration runner,
-which knows which ones this database has already had:
+prints the new commit, lists any newly added files under
+`database/migrations/`, then applies every pending migration itself
+(`sudo php scripts/migrate.php --root --confirm`). It runs under `set -e`,
+so a failed pull stops it before anything is migrated. A failed migration
+stops the runner at that file with the MySQL error, but the new code is
+already live by then, so read the output of any deploy that brings a
+migration. To check or apply migrations by hand:
 
 ```
 sudo php /var/www/dashboard.plainsightsecurity.co.uk/scripts/migrate.php --root            # what's pending
