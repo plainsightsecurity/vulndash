@@ -94,7 +94,7 @@ $pageQuery = static function (array $changes): string {
     return '?' . http_build_query($q);
 };
 
-$failureActions = ['auth.login_failed', 'auth.account_locked', 'auth.mfa_failed'];
+$failureActions = ['auth.login_failed', 'auth.account_locked', 'auth.mfa_failed', 'account.password_reset_throttled'];
 
 $pageTitle = 'Audit Log';
 require __DIR__ . '/../../src/views/header.php';

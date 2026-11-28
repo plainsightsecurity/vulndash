@@ -37,6 +37,7 @@ class AuditLog
         'auth.session_expired'         => 'Session timed out',
         'account.password_changed'     => 'Changed own password',
         'account.password_reset_requested' => 'Requested a password reset email',
+        'account.password_reset_throttled' => 'Password reset refused (too many requests from this IP)',
         'account.password_reset'       => 'Set password from emailed link',
         'account.mfa_enabled'          => 'Turned on two-factor',
         'account.mfa_disabled'         => 'Turned off two-factor',

@@ -6,8 +6,10 @@ require_once __DIR__ . '/../src/bootstrap.php';
 use VulnDash\Lib\AuditLog;
 use VulnDash\Lib\Config;
 use VulnDash\Lib\Helpers;
+use VulnDash\Lib\LoginThrottleRepository;
 use VulnDash\Lib\Mailer;
 use VulnDash\Lib\PasswordResetRepository;
+use VulnDash\Lib\PasswordResetThrottle;
 use VulnDash\Lib\UserRepository;
 
 // Someone already fully logged in should use public/password.php instead.
@@ -25,22 +27,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $identifier = trim((string)($_POST['identifier'] ?? ''));
 
+        // Rate limits and the response time floor: see
+        // src/Lib/PasswordResetThrottle.php. The IP block is checked before
+        // the lookup and reads the same for every identifier, so it reveals
+        // nothing; the per-account limit is silent for the opposite reason.
+        $startedAt = microtime(true);
+        $ip = LoginThrottleRepository::clientIp();
+
         if ($identifier === '') {
             $error = 'Enter your username or email address.';
+        } elseif (PasswordResetThrottle::isIpThrottled($ip)) {
+            $error = 'Too many reset requests from your network. Please wait 15 minutes and try again.';
+            AuditLog::record('account.password_reset_throttled', [
+                'user_id'      => null,
+                'username'     => null,
+                'target_type'  => 'password_reset',
+                'target_label' => mb_substr($identifier, 0, 64),
+            ]);
         } else {
+            PasswordResetThrottle::recordRequest($ip);
             // Always show the same generic "submitted" state below,
             // whether or not this identifier actually matches an account -
             // a different message for "no such account" would let this
             // form be used to test which usernames/emails are registered.
             $user = UserRepository::findByUsernameOrEmail($identifier);
             if ($user && (int)$user['is_active'] === 1) {
-                $token = PasswordResetRepository::issue((int)$user['id'], PasswordResetRepository::PURPOSE_RESET);
-                $baseUrl = rtrim((string)(Config::get('app.base_url') ?? ''), '/');
-                $link = $baseUrl . '/reset_password?token=' . urlencode($token);
-                Mailer::sendPasswordResetEmail($user['email'], $user['username'], $link);
-                AuditLog::record('account.password_reset_requested', ['user_id' => (int)$user['id'], 'username' => $user['username']]);
+                $blocked = PasswordResetThrottle::accountBlockReason((int)$user['id']);
+                if ($blocked === null) {
+                    $token = PasswordResetRepository::issue((int)$user['id'], PasswordResetRepository::PURPOSE_RESET);
+                    $baseUrl = rtrim((string)(Config::get('app.base_url') ?? ''), '/');
+                    $link = $baseUrl . '/reset_password?token=' . urlencode($token);
+                    Mailer::sendPasswordResetEmail($user['email'], $user['username'], $link);
+                }
+                AuditLog::record('account.password_reset_requested', ['user_id' => (int)$user['id'], 'username' => $user['username']]
+                    + ($blocked !== null ? ['details' => ['email_sent' => false, 'reason' => $blocked]] : []));
             }
             $submitted = true;
+            PasswordResetThrottle::padResponse($startedAt);
         }
     }
 }
