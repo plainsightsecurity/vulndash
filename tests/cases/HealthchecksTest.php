@@ -87,7 +87,7 @@ test('the crontab parser finds cron-run lines and their schedules', function () 
     eq($p['checks'][0]['command'], 'php /var/www/d/scripts/sync_knowledge_base.php', 'log redirect dropped');
     eq(count($p['warnings']), 2, implode(' | ', $p['warnings']));
     $body = HealthchecksSetup::payload($p['checks'][0]);
-    eq([$body['tz'], $body['grace'], $body['unique']], ['Europe/London', 4 * 3600, ['slug']]);
+    eq([$body['tz'], $body['grace'], $body['unique'], $body['channels']], ['Europe/London', 4 * 3600, ['slug'], '*']);
     eq(HealthchecksSetup::payload($p['checks'][1])['grace'], 3600);
 });
 

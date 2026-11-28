@@ -11,6 +11,9 @@ namespace VulnDash\Lib;
  * match cron on this server. So the crontab stays the only place a schedule
  * is written down; re-run the setup after changing it.
  *
+ * Each check is linked to every integration in the project ('channels'), so
+ * whatever alerting is set up there (email, etc.) covers all of them.
+ *
  * Grace is how long after the expected time (or after /start, for a run that
  * never finishes) Healthchecks.io waits before alerting. One hour suits most
  * jobs; the KnowledgeBase sync gets longer because a large incremental run
@@ -73,6 +76,10 @@ final class HealthchecksSetup
             'grace'    => self::GRACE_SECONDS[$check['slug']] ?? self::DEFAULT_GRACE_SECONDS,
             'desc'     => 'VulnDash cron job (www-data): ' . $check['command'],
             'tags'     => 'vulndash',
+            // Every integration in the project (your email, etc.). The API
+            // assigns none by default, so without this a check made here
+            // would go down without telling anyone.
+            'channels' => '*',
             'unique'   => ['slug'],
         ];
     }
