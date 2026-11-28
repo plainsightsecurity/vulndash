@@ -8,14 +8,14 @@ class Auth
     private const MAX_FAILED_ATTEMPTS = 5;
     private const LOCKOUT_SECONDS = 900; // 15 minutes
 
-    // A fixed, valid bcrypt hash (of a throwaway string nobody knows) used
-    // only to spend the same ~password_verify() time on the "no such
-    // account" path as on a real one - see attemptLogin(). Without this,
-    // a missing/inactive username returns measurably faster than a wrong
-    // password for a real account, turning login into a username oracle
-    // (OWASP: user enumeration). The cost factor here should track the one
-    // password_hash(PASSWORD_BCRYPT) uses so the two paths stay comparable.
-    private const DUMMY_PASSWORD_HASH = '$2y$10$S9AnI6jlHqA7XFCMwxRpn.uRWc/bfdx7Iw.Pl9.1TnLtFoTTzxXam';
+    // Every failed sign-in takes at least this long, whichever path it took
+    // (unknown user, deactivated, locked, wrong password). The dummy hash in
+    // PasswordHasher already evens out unknown users against real accounts
+    // whose hash is current, but an account still on an older, cheaper hash
+    // (bcrypt cost 10 until its next sign-in) answers a wrong password in a
+    // quarter of the time - enough to pick out real usernames. Comfortably
+    // above one Argon2id verification (about 0.2s), so it hides that too.
+    private const MIN_FAILED_LOGIN_SECONDS = 0.5;
 
     // How long a password-verified-but-not-yet-MFA-verified session may sit
     // in the "pending" state before it's abandoned and the person has to
@@ -49,6 +49,7 @@ class Auth
     public static function attemptLogin(string $username, string $password): string
     {
         $pdo = Database::getConnection();
+        $startedAt = microtime(true);
 
         // Per-IP throttle (password-spraying backstop) sits in front of the
         // credential check: a throttled IP is turned away before we look the
@@ -81,28 +82,28 @@ class Auth
 
         if (!$user || (int)$user['is_active'] === 0) {
             // Spend the same time here as the real path would in
-            // password_verify() below, so "no such account" / "disabled
-            // account" can't be told apart from "wrong password" by response
-            // time. The result is discarded - this always fails. The IP
+            // password_verify() below (PasswordHasher::verifyDummy()), so
+            // "no such account" / "disabled account" can't be told apart from
+            // "wrong password" by response time. The result is discarded - this always fails. The IP
             // failure is still recorded so the throttle can't be evaded by
             // aiming at usernames that don't exist.
-            password_verify($password, self::DUMMY_PASSWORD_HASH);
+            PasswordHasher::verifyDummy($password);
             LoginThrottleRepository::recordFailure($ip);
             self::auditFailure($user ?: null, $username, $user ? 'account deactivated' : 'no such account');
-            return self::RESULT_FAILED;
+            return self::failedAfterFloor($startedAt);
         }
 
         if ($user['locked_until'] !== null && strtotime($user['locked_until']) > time()) {
             LoginThrottleRepository::recordFailure($ip);
             self::auditFailure($user, $username, 'account locked');
-            return self::RESULT_FAILED;
+            return self::failedAfterFloor($startedAt);
         }
 
         if (!password_verify($password, $user['password_hash'])) {
             self::registerFailedAttempt($pdo, (int)$user['id'], (int)$user['failed_login_attempts']);
             LoginThrottleRepository::recordFailure($ip);
             self::auditFailure($user, $username, 'wrong password');
-            return self::RESULT_FAILED;
+            return self::failedAfterFloor($startedAt);
         }
 
         // Correct password - clear this IP's failure tally (an ordinary user
@@ -115,6 +116,16 @@ class Auth
         $pdo->prepare(
             'UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = :id'
         )->execute(['id' => $user['id']]);
+
+        // Upgrade a hash made with an older algorithm or cost (see
+        // PasswordHasher) now that we briefly hold the plain password. Only
+        // the hash changes - not session_epoch, which a real password change
+        // bumps to sign out other sessions. The WHERE on the old hash means a
+        // password changed in the meantime is never overwritten.
+        if (PasswordHasher::needsRehash($user['password_hash'])) {
+            $pdo->prepare('UPDATE users SET password_hash = :new WHERE id = :id AND password_hash = :old')
+                ->execute(['new' => PasswordHasher::hash($password), 'id' => $user['id'], 'old' => $user['password_hash']]);
+        }
 
         session_regenerate_id(true);
 
@@ -137,6 +148,16 @@ class Auth
      * account); otherwise the name that was typed is kept as the target only,
      * trimmed - it's occasionally a mistyped password.
      */
+    /** Sleeps out the rest of MIN_FAILED_LOGIN_SECONDS, then returns RESULT_FAILED. */
+    private static function failedAfterFloor(float $startedAt): string
+    {
+        $wait = (int)round((self::MIN_FAILED_LOGIN_SECONDS - (microtime(true) - $startedAt)) * 1_000_000);
+        if ($wait > 0) {
+            usleep($wait);
+        }
+        return self::RESULT_FAILED;
+    }
+
     private static function auditFailure(?array $user, string $typed, string $reason): void
     {
         AuditLog::record('auth.login_failed', $user !== null ? [

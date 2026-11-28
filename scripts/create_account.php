@@ -26,6 +26,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../src/bootstrap.php';
 
 use VulnDash\Lib\Database;
+use VulnDash\Lib\PasswordHasher;
 
 function usageAndExit(): void
 {
@@ -73,7 +74,7 @@ try {
     $stmt->execute([
         'username' => $username,
         'email'    => $email,
-        'hash'     => password_hash($password, PASSWORD_BCRYPT),
+        'hash'     => PasswordHasher::hash($password),
         'is_admin' => $isAdmin ? 1 : 0,
     ]);
     $userId = (int)$pdo->lastInsertId();

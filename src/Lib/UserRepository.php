@@ -492,7 +492,7 @@ class UserRepository
             $stmt->execute([
                 'username'      => $username,
                 'email'         => $email,
-                'hash'          => password_hash(bin2hex(random_bytes(32)), PASSWORD_BCRYPT),
+                'hash'          => PasswordHasher::hash(bin2hex(random_bytes(32))),
                 'is_admin'      => $isAdmin ? 1 : 0,
                 'can_uninstall' => $canUninstall ? 1 : 0,
             ]);
@@ -618,7 +618,7 @@ class UserRepository
                            locked_until = NULL,
                            session_epoch = session_epoch + 1
                        WHERE id = :id')
-            ->execute(['hash' => password_hash($newPassword, PASSWORD_BCRYPT), 'id' => $userId]);
+            ->execute(['hash' => PasswordHasher::hash($newPassword), 'id' => $userId]);
     }
 
     public static function deleteUser(int $userId): void
