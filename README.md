@@ -47,7 +47,7 @@ dashboard.plainsightsecurity.co.uk/
 │   │                         api_usage, impersonate ("view as")
 │   ├── org/users.php         organisation admins: their own organisation's accounts
 │   ├── .htaccess             clean URLs, security headers
-│   └── assets/               css, js, img, vendor/ckeditor5 (self-hosted, GPL)
+│   └── assets/               css, js, img, fonts (IBM Plex, OFL), vendor/ckeditor5 (self-hosted, GPL)
 ├── src/                     <- outside the web root
 │   ├── bootstrap.php         autoloading, sessions, and the run-as-root guard for scripts
 │   ├── config/config.php     credentials and settings - never committed (see config.example.php)

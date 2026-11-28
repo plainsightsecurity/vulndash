@@ -111,15 +111,16 @@ if (PHP_SAPI !== 'cli') {
     // 'unsafe-inline' is a worthwhile follow-up, but out of scope for a
     // header-only change that must not break existing markup.
     //
-    // The font/style allowances match the Google Fonts <link>s on the login
-    // and header markup; img data: covers the offline QR code (MFA
-    // enrolment) which renders as a data: URI.
+    // Fonts are self-hosted (public/assets/css/fonts.css, 2026-11-28), so
+    // font-src and style-src allow this site only - no Google Fonts. img
+    // data: covers the offline QR code (MFA enrolment) which renders as a
+    // data: URI.
     header(
         "Content-Security-Policy: "
         . "default-src 'self'; "
         . "script-src 'self' 'unsafe-inline'; "
-        . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-        . "font-src 'self' https://fonts.gstatic.com; "
+        . "style-src 'self' 'unsafe-inline'; "
+        . "font-src 'self'; "
         . "img-src 'self' data:; "
         . "connect-src 'self'; "
         . "object-src 'none'; "
