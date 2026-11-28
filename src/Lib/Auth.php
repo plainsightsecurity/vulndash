@@ -140,7 +140,7 @@ class Auth
                 ->execute(['new' => PasswordHasher::hash($password), 'id' => $user['id'], 'old' => $user['password_hash']]);
         }
 
-        session_regenerate_id(true);
+        self::rotateSession();
 
         if ((int)$user['mfa_enabled'] === 1 && !TrustedDeviceRepository::isTrusted((int)$user['id'])) {
             $_SESSION['mfa_pending_user_id'] = (int)$user['id'];
@@ -266,7 +266,7 @@ class Auth
     {
         $pdo->prepare('UPDATE users SET last_login_at = NOW() WHERE id = :id')->execute(['id' => $user['id']]);
 
-        session_regenerate_id(true);
+        self::rotateSession();
         $_SESSION['user_id']  = (int)$user['id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['is_admin'] = (bool)$user['is_admin'];
@@ -315,6 +315,21 @@ class Auth
 
         // Starts the idle and absolute session timeouts (SessionTimeout).
         SessionTimeout::markLogin();
+    }
+
+    /**
+     * New session ID and new CSRF token, at both sign-in steps (password, then
+     * completing sign-in). The token used to carry over from before sign-in
+     * (until 2026-11-28), so anyone who had planted or seen a pre-login token
+     * could still use it after the victim signed in. "View as" keeps the token
+     * on purpose - it's still the admin's own sign-in (startImpersonation()).
+     */
+    private static function rotateSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        unset($_SESSION['csrf_token']);   // Helpers::csrfToken() issues a fresh one on next use
     }
 
     /**

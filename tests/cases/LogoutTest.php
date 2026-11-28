@@ -26,3 +26,14 @@ test('the account menu logs out with a form, not a link', function () {
     ok(str_contains($out, '<form method="post" action="/logout" class="account-menu-logout-form">'), 'form');
     ok(!str_contains($out, 'href="/logout"'), 'no GET link left');
 });
+
+test('signing in issues a new CSRF token, so one from before sign-in stops working', function () {
+    seed_estate();
+    $_SESSION = [];
+    $_SERVER['REMOTE_ADDR'] = '10.2.2.2';
+    $before = \VulnDash\Lib\Helpers::csrfToken();
+    eq(\VulnDash\Lib\Auth::attemptLogin('client', 'pw-123456789'), \VulnDash\Lib\Auth::RESULT_SUCCESS);
+    ok(!\VulnDash\Lib\Helpers::verifyCsrf($before), 'pre-login token rejected');
+    ok(\VulnDash\Lib\Helpers::csrfToken() !== $before, 'fresh token issued');
+    unset($_SERVER['REMOTE_ADDR']);
+});
