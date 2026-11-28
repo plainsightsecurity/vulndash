@@ -78,15 +78,14 @@ test('an IP that has made 10 requests in 15 minutes is refused, whatever it asks
     seed_estate();
     $pdo = Database::getConnection();
     $pdo->exec("INSERT INTO password_reset_requests (ip_address, requested_at) VALUES ('127.0.0.1', NOW() - INTERVAL 20 MINUTE)");
-    for ($i = 0; $i < 9; $i++) {
-        PasswordResetThrottle::recordRequest('127.0.0.1');
+    for ($i = 1; $i <= 10; $i++) {
+        ok(PasswordResetThrottle::claimRequest('127.0.0.1'), "request $i allowed");
     }
     eq((int)$pdo->query("SELECT COUNT(*) FROM password_reset_requests WHERE requested_at < NOW() - INTERVAL 15 MINUTE")->fetchColumn(), 0, 'old row pruned');
-    ok(!PasswordResetThrottle::isIpThrottled('127.0.0.1'), '9 in the window');
-    PasswordResetThrottle::recordRequest('127.0.0.1');
-    ok(PasswordResetThrottle::isIpThrottled('127.0.0.1'), '10 in the window');
-    ok(!PasswordResetThrottle::isIpThrottled('10.9.9.9'), 'other IPs unaffected');
-    ok(!PasswordResetThrottle::isIpThrottled(''), 'unknown IP never throttled');
+    ok(!PasswordResetThrottle::claimRequest('127.0.0.1'), 'the 11th is refused');
+    ok(PasswordResetThrottle::claimRequest('10.9.9.9'), 'other IPs unaffected');
+    $pdo->exec("DELETE FROM password_reset_requests WHERE ip_address = '10.9.9.9'");
+    ok(PasswordResetThrottle::claimRequest(''), 'unknown IP never throttled');
 
     foreach (['client', 'nobody@example.com'] as $who) {
         [$out, $mail] = forgot_password_post($who);

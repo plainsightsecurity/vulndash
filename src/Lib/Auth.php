@@ -54,9 +54,11 @@ class Auth
         // Per-IP throttle (password-spraying backstop) sits in front of the
         // credential check: a throttled IP is turned away before we look the
         // account up or verify anything, and without consuming another of the
-        // per-account attempts underneath. See LoginThrottleRepository.
+        // per-account attempts underneath. claimAttempt() records this attempt
+        // and checks the count in one step, so parallel requests can't all slip
+        // under the limit (2026-11-28). See LoginThrottleRepository.
         $ip = LoginThrottleRepository::clientIp();
-        if (LoginThrottleRepository::isThrottled($ip)) {
+        if (!LoginThrottleRepository::claimAttempt($ip)) {
             self::auditFailure(null, $username, 'throttled');
             return self::RESULT_THROTTLED;
         }
@@ -84,25 +86,36 @@ class Auth
             // Spend the same time here as the real path would in
             // password_verify() below (PasswordHasher::verifyDummy()), so
             // "no such account" / "disabled account" can't be told apart from
-            // "wrong password" by response time. The result is discarded - this always fails. The IP
-            // failure is still recorded so the throttle can't be evaded by
-            // aiming at usernames that don't exist.
+            // "wrong password" by response time. The result is discarded - this
+            // always fails. The attempt already counts against the IP (above),
+            // so the throttle can't be evaded by aiming at usernames that
+            // don't exist.
             PasswordHasher::verifyDummy($password);
-            LoginThrottleRepository::recordFailure($ip);
             self::auditFailure($user ?: null, $username, $user ? 'account deactivated' : 'no such account');
             return self::failedAfterFloor($startedAt);
         }
 
-        if ($user['locked_until'] !== null && strtotime($user['locked_until']) > time()) {
-            LoginThrottleRepository::recordFailure($ip);
+        // The attempt is counted against the account BEFORE the password is
+        // checked, in one atomic UPDATE (claimAccountAttempt()). Until
+        // 2026-11-28 the count was read here and written back after the check,
+        // so parallel requests all read the same count: ten simultaneous wrong
+        // guesses recorded one failure and never locked the account. null =
+        // already locked (possibly by a parallel request a moment ago).
+        $attempt = self::claimAccountAttempt($pdo, (int)$user['id']);
+        if ($attempt === null) {
             self::auditFailure($user, $username, 'account locked');
             return self::failedAfterFloor($startedAt);
         }
 
         if (!password_verify($password, $user['password_hash'])) {
-            self::registerFailedAttempt($pdo, (int)$user['id'], (int)$user['failed_login_attempts']);
-            LoginThrottleRepository::recordFailure($ip);
             self::auditFailure($user, $username, 'wrong password');
+            if ($attempt >= self::MAX_FAILED_ATTEMPTS) {   // this attempt set the lock (again, after an earlier one expired)
+                AuditLog::record('auth.account_locked', [
+                    'user_id'  => (int)$user['id'],
+                    'username' => (string)$user['username'],
+                    'details'  => ['locked_until' => date('Y-m-d H:i:s', time() + self::LOCKOUT_SECONDS), 'failed_attempts' => $attempt],
+                ]);
+            }
             return self::failedAfterFloor($startedAt);
         }
 
@@ -304,22 +317,32 @@ class Auth
         SessionTimeout::markLogin();
     }
 
-    private static function registerFailedAttempt(\PDO $pdo, int $userId, int $currentAttempts): void
+    /**
+     * Counts one sign-in attempt against the account and returns this
+     * attempt's number (1, 2, ...), or null if the account is locked. A single
+     * UPDATE does the check and the increment, so concurrent requests each get
+     * their own number and the MAX_FAILED_ATTEMPTS-th one sets the lock, which
+     * every later request then sees. LAST_INSERT_ID(expr) hands this
+     * connection the new count without a second, racy read. Assignments in a
+     * MySQL UPDATE run left to right, so locked_until sees the incremented
+     * count. A correct password resets both afterwards (attemptLogin()).
+     */
+    private static function claimAccountAttempt(\PDO $pdo, int $userId): ?int
     {
-        $attempts = $currentAttempts + 1;
-        $lockedUntil = $attempts >= self::MAX_FAILED_ATTEMPTS
-            ? date('Y-m-d H:i:s', time() + self::LOCKOUT_SECONDS)
-            : null;
-
-        $pdo->prepare('UPDATE users SET failed_login_attempts = :attempts, locked_until = :locked WHERE id = :id')
-            ->execute(['attempts' => $attempts, 'locked' => $lockedUntil, 'id' => $userId]);
-        if ($lockedUntil !== null) {
-            AuditLog::record('auth.account_locked', [
-                'user_id'  => $userId,
-                'username' => UserRepository::getUser($userId)['username'] ?? null,
-                'details'  => ['locked_until' => $lockedUntil, 'failed_attempts' => $attempts],
-            ]);
+        $stmt = $pdo->prepare(
+            'UPDATE users
+             SET failed_login_attempts = LAST_INSERT_ID(failed_login_attempts + 1),
+                 locked_until = IF(failed_login_attempts >= :max, NOW() + INTERVAL :secs SECOND, NULL)
+             WHERE id = :id AND (locked_until IS NULL OR locked_until <= NOW())'
+        );
+        $stmt->bindValue('max', self::MAX_FAILED_ATTEMPTS, \PDO::PARAM_INT);
+        $stmt->bindValue('secs', self::LOCKOUT_SECONDS, \PDO::PARAM_INT);
+        $stmt->bindValue('id', $userId, \PDO::PARAM_INT);
+        $stmt->execute();
+        if ($stmt->rowCount() === 0) {
+            return null;
         }
+        return (int)$pdo->query('SELECT LAST_INSERT_ID()')->fetchColumn();
     }
 
     /** @return int[] */

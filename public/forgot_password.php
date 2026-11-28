@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($identifier === '') {
             $error = 'Enter your username or email address.';
-        } elseif (PasswordResetThrottle::isIpThrottled($ip)) {
+        } elseif (!PasswordResetThrottle::claimRequest($ip)) {
             $error = 'Too many reset requests from your network. Please wait 15 minutes and try again.';
             AuditLog::record('account.password_reset_throttled', [
                 'user_id'      => null,
@@ -45,7 +45,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'target_label' => mb_substr($identifier, 0, 64),
             ]);
         } else {
-            PasswordResetThrottle::recordRequest($ip);
             // Always show the same generic "submitted" state below,
             // whether or not this identifier actually matches an account -
             // a different message for "no such account" would let this

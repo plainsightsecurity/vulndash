@@ -14,12 +14,17 @@ namespace VulnDash\Lib;
  * in database/schema.sql) and blocks that IP once it crosses the threshold,
  * regardless of which - or how many - accounts were targeted.
  *
- * Failures are recorded even for a non-existent username (Auth::attemptLogin()
- * calls recordFailure() on every failed attempt, matching the same class's
- * timing-equalised, enumeration-resistant handling), so the throttle can't be
- * side-stepped by aiming at usernames that don't exist. A successful login
- * clears the acting IP's rows so an ordinary user who mistyped a few times
- * isn't left half-way to a block.
+ * Every attempt is recorded, including those for a non-existent username
+ * (Auth::attemptLogin() calls claimAttempt() before looking the account up),
+ * so the throttle can't be side-stepped by aiming at usernames that don't
+ * exist. A successful login clears the acting IP's rows, so in effect only
+ * failures accumulate and an ordinary user who mistyped a few times isn't
+ * left half-way to a block.
+ *
+ * Parallel requests (2026-11-28): the count and the record happen together
+ * under a per-IP MySQL lock (claimAttempt()), so simultaneous attempts can't
+ * all see a count under the limit. It used to count first and record only
+ * after the password check, so a burst of parallel guesses all went ahead.
  *
  * Tradeoff worth knowing: like any IP throttle, several people behind one NAT
  * (a client office, a VPN egress) share a bucket, so a burst of failures from
@@ -38,51 +43,54 @@ final class LoginThrottleRepository
     private const MAX_FAILURES   = 20;    // failures per IP within the window
 
     /**
-     * True if this IP has already reached the failure threshold within the
-     * window and should be blocked from attempting a login right now. An
-     * unknown/empty IP (CLI, or a stripped REMOTE_ADDR) is never throttled -
-     * there's nothing to key on, and failing open here only affects the
-     * per-IP layer; the per-account lockout still applies underneath.
+     * Records one login attempt from this IP and says whether it may go
+     * ahead: false once the window already holds MAX_FAILURES attempts.
+     * Rows older than the window are pruned as it goes, so the table stays
+     * small without a cron job. An unknown/empty IP (CLI, or a stripped
+     * REMOTE_ADDR) is never throttled - there's nothing to key on, and the
+     * per-account lockout still applies underneath.
      */
-    public static function isThrottled(string $ip): bool
+    public static function claimAttempt(string $ip): bool
     {
         if ($ip === '') {
+            return true;
+        }
+        $pdo = Database::getConnection();
+
+        // A per-IP MySQL lock makes count-then-record one step, so parallel
+        // requests from the same IP queue here and each sees the others'
+        // rows (2026-11-28). The lock is per connection and released below,
+        // or by MySQL if the request dies. Not getting it within 5 seconds
+        // means something is hammering this IP: refuse.
+        $lock = $pdo->prepare('SELECT GET_LOCK(:name, 5)');
+        $lock->execute(['name' => 'vd_login_ip:' . $ip]);
+        if ((int)$lock->fetchColumn() !== 1) {
             return false;
         }
-
-        $stmt = Database::getConnection()->prepare(
-            'SELECT COUNT(*) FROM login_throttle
-             WHERE ip_address = :ip AND attempted_at > (NOW() - INTERVAL :secs SECOND)'
-        );
-        $stmt->bindValue('ip', $ip);
-        $stmt->bindValue('secs', self::WINDOW_SECONDS, \PDO::PARAM_INT);
-        $stmt->execute();
-
-        return (int)$stmt->fetchColumn() >= self::MAX_FAILURES;
-    }
-
-    /**
-     * Records one failed login attempt for this IP, and opportunistically
-     * prunes rows older than the window so the table stays small without a
-     * separate cron job. No-op for an empty IP.
-     */
-    public static function recordFailure(string $ip): void
-    {
-        if ($ip === '') {
-            return;
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM login_throttle
+                 WHERE ip_address = :ip AND attempted_at > (NOW() - INTERVAL :secs SECOND)'
+            );
+            $stmt->bindValue('ip', $ip);
+            $stmt->bindValue('secs', self::WINDOW_SECONDS, \PDO::PARAM_INT);
+            $stmt->execute();
+            if ((int)$stmt->fetchColumn() >= self::MAX_FAILURES) {
+                return false;   // refused attempts aren't recorded, so they don't extend the block
+            }
+            $pdo->prepare('INSERT INTO login_throttle (ip_address) VALUES (:ip)')
+                ->execute(['ip' => $ip]);
+        } finally {
+            $pdo->prepare('SELECT RELEASE_LOCK(:name)')->execute(['name' => 'vd_login_ip:' . $ip]);
         }
 
-        $pdo = Database::getConnection();
-        $pdo->prepare('INSERT INTO login_throttle (ip_address) VALUES (:ip)')
-            ->execute(['ip' => $ip]);
-
-        // Prune anything already outside the window - it can no longer count
-        // towards a block, so there's no reason to keep it around.
         $prune = $pdo->prepare(
             'DELETE FROM login_throttle WHERE attempted_at < (NOW() - INTERVAL :secs SECOND)'
         );
         $prune->bindValue('secs', self::WINDOW_SECONDS, \PDO::PARAM_INT);
         $prune->execute();
+
+        return true;
     }
 
     /**

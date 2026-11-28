@@ -168,8 +168,7 @@ final class MfaService
     {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare(
-            'SELECT mfa_secret, mfa_failed_attempts, mfa_locked_until, mfa_last_used_counter
-             FROM users WHERE id = :id AND mfa_enabled = 1'
+            'SELECT mfa_secret, mfa_last_used_counter FROM users WHERE id = :id AND mfa_enabled = 1'
         );
         $stmt->execute(['id' => $userId]);
         $row = $stmt->fetch();
@@ -177,27 +176,47 @@ final class MfaService
             return self::VERIFY_INVALID;
         }
 
-        if ($row['mfa_locked_until'] !== null && strtotime($row['mfa_locked_until']) > time()) {
+        // Count the attempt BEFORE checking the code, in one atomic UPDATE -
+        // the same fix as Auth::claimAccountAttempt() (2026-11-28). The count
+        // used to be read, the code checked, and the count written back, so
+        // parallel requests each read the same number and could make far more
+        // than MAX_FAILED_ATTEMPTS guesses per lockout. Assignments run left
+        // to right, so mfa_locked_until sees the incremented count. No row
+        // changed = already locked.
+        $claim = $pdo->prepare(
+            'UPDATE users
+             SET mfa_failed_attempts = mfa_failed_attempts + 1,
+                 mfa_locked_until = IF(mfa_failed_attempts >= :max, NOW() + INTERVAL :secs SECOND, NULL)
+             WHERE id = :id AND mfa_enabled = 1 AND (mfa_locked_until IS NULL OR mfa_locked_until <= NOW())'
+        );
+        $claim->bindValue('max', self::MAX_FAILED_ATTEMPTS, \PDO::PARAM_INT);
+        $claim->bindValue('secs', self::LOCKOUT_SECONDS, \PDO::PARAM_INT);
+        $claim->bindValue('id', $userId, \PDO::PARAM_INT);
+        $claim->execute();
+        if ($claim->rowCount() === 0) {
             return self::VERIFY_LOCKED;
         }
 
         $secret = self::decryptSecret($row['mfa_secret']);
         $lastCounter = $row['mfa_last_used_counter'] !== null ? (int)$row['mfa_last_used_counter'] : null;
         $counter = Totp::verify($secret, $code, self::VERIFY_WINDOW, null, $lastCounter);
-
         if ($counter === null) {
-            $attempts = (int)$row['mfa_failed_attempts'] + 1;
-            $lockedUntil = $attempts >= self::MAX_FAILED_ATTEMPTS
-                ? date('Y-m-d H:i:s', time() + self::LOCKOUT_SECONDS)
-                : null;
-            $pdo->prepare('UPDATE users SET mfa_failed_attempts = :a, mfa_locked_until = :l WHERE id = :id')
-                ->execute(['a' => $attempts, 'l' => $lockedUntil, 'id' => $userId]);
-            return self::VERIFY_INVALID;
+            return self::VERIFY_INVALID;   // already counted above
         }
 
-        $pdo->prepare(
-            'UPDATE users SET mfa_failed_attempts = 0, mfa_locked_until = NULL, mfa_last_used_counter = :counter WHERE id = :id'
-        )->execute(['counter' => $counter, 'id' => $userId]);
+        // Replay protection, atomically: the code's time step is recorded
+        // only if it is newer than the last one used. If a parallel request
+        // has just used this same code (or a later one), no row changes and
+        // this one is refused - the read of mfa_last_used_counter above can't
+        // be trusted on its own once requests overlap.
+        $use = $pdo->prepare(
+            'UPDATE users SET mfa_failed_attempts = 0, mfa_locked_until = NULL, mfa_last_used_counter = :counter
+             WHERE id = :id AND (mfa_last_used_counter IS NULL OR mfa_last_used_counter < :counter_cmp)'
+        );
+        $use->execute(['counter' => $counter, 'counter_cmp' => $counter, 'id' => $userId]);
+        if ($use->rowCount() === 0) {
+            return self::VERIFY_INVALID;
+        }
 
         return self::VERIFY_OK;
     }

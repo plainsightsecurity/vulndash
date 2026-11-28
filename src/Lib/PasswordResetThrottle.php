@@ -46,38 +46,53 @@ final class PasswordResetThrottle
     private const ACCOUNT_MAX_PER_HOUR    = 3;
     public const MIN_RESPONSE_SECONDS     = 2.0;
 
-    /** True if this IP has reached the limit and should be turned away. An empty IP is never throttled (see LoginThrottleRepository::isThrottled()). */
-    public static function isIpThrottled(string $ip): bool
+    /**
+     * Records one forgot-password submission from this IP and says whether it
+     * may go ahead: false once the window already holds IP_MAX_REQUESTS (the
+     * same per-IP lock as LoginThrottleRepository::claimAttempt()). Old rows
+     * are pruned as it goes. An empty IP is never throttled.
+     */
+    public static function claimRequest(string $ip): bool
     {
         if ($ip === '') {
-            return false;
-        }
-        $stmt = Database::getConnection()->prepare(
-            'SELECT COUNT(*) FROM password_reset_requests
-             WHERE ip_address = :ip AND requested_at > (NOW() - INTERVAL :secs SECOND)'
-        );
-        $stmt->bindValue('ip', $ip);
-        $stmt->bindValue('secs', self::IP_WINDOW_SECONDS, \PDO::PARAM_INT);
-        $stmt->execute();
-
-        return (int)$stmt->fetchColumn() >= self::IP_MAX_REQUESTS;
-    }
-
-    /** Records one submission from this IP and prunes rows that can no longer count. No-op for an empty IP. */
-    public static function recordRequest(string $ip): void
-    {
-        if ($ip === '') {
-            return;
+            return true;
         }
         $pdo = Database::getConnection();
-        $pdo->prepare('INSERT INTO password_reset_requests (ip_address) VALUES (:ip)')
-            ->execute(['ip' => $ip]);
+
+        // A per-IP MySQL lock makes count-then-record one step, so parallel
+        // requests from the same IP queue here and each sees the others'
+        // rows (2026-11-28). The lock is per connection and released below,
+        // or by MySQL if the request dies. Not getting it within 5 seconds
+        // means something is hammering this IP: refuse.
+        $lock = $pdo->prepare('SELECT GET_LOCK(:name, 5)');
+        $lock->execute(['name' => 'vd_reset_ip:' . $ip]);
+        if ((int)$lock->fetchColumn() !== 1) {
+            return false;
+        }
+        try {
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM password_reset_requests
+                 WHERE ip_address = :ip AND requested_at > (NOW() - INTERVAL :secs SECOND)'
+            );
+            $stmt->bindValue('ip', $ip);
+            $stmt->bindValue('secs', self::IP_WINDOW_SECONDS, \PDO::PARAM_INT);
+            $stmt->execute();
+            if ((int)$stmt->fetchColumn() >= self::IP_MAX_REQUESTS) {
+                return false;   // refused attempts aren't recorded, so they don't extend the block
+            }
+            $pdo->prepare('INSERT INTO password_reset_requests (ip_address) VALUES (:ip)')
+                ->execute(['ip' => $ip]);
+        } finally {
+            $pdo->prepare('SELECT RELEASE_LOCK(:name)')->execute(['name' => 'vd_reset_ip:' . $ip]);
+        }
 
         $prune = $pdo->prepare(
             'DELETE FROM password_reset_requests WHERE requested_at < (NOW() - INTERVAL :secs SECOND)'
         );
         $prune->bindValue('secs', self::IP_WINDOW_SECONDS, \PDO::PARAM_INT);
         $prune->execute();
+
+        return true;
     }
 
     /**
