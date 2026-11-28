@@ -119,6 +119,11 @@ html[data-theme="light"] {
 
 * { box-sizing: border-box; }
 
+/* Browsers don't let form controls inherit the page font, so buttons and
+   bare inputs fell back to the system font (Arial). Classes that set their
+   own font-family still win over this. */
+button, input, select, textarea { font-family: inherit; }
+
 body {
     margin: 0;
     background: var(--ink);
