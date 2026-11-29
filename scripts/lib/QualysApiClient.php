@@ -1376,6 +1376,39 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
     }
 
     /**
+     * Raw Host Asset count (POST /qps/rest/2.0/count/am/hostasset) for the
+     * given criteria - a few bytes back, no records. Diagnostic-only: used
+     * by scripts/probe_qps_rate_limit.php precisely because nothing else in
+     * the app calls this endpoint.
+     *
+     * @param array<int, array{0: string, 1: string, 2: string}> $criteria [field, operator, value], ANDed
+     */
+    public function countHostAssetsRaw(array $criteria): string
+    {
+        $tmp = $this->postQpsToFile('/qps/rest/2.0/count/am/hostasset', self::qpsSearchBody($criteria));
+        try {
+            return (string)file_get_contents($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    /** @param array<int, array{0: string, 1: string, 2: string}> $criteria */
+    private static function qpsSearchBody(array $criteria): string
+    {
+        $body = '<?xml version="1.0" encoding="UTF-8"?><ServiceRequest>';
+        if ($criteria !== []) {
+            $body .= '<filters>';
+            foreach ($criteria as [$field, $operator, $value]) {
+                $body .= '<Criteria field="' . htmlspecialchars($field, ENT_XML1 | ENT_QUOTES) . '" operator="'
+                    . htmlspecialchars($operator, ENT_XML1 | ENT_QUOTES) . '">' . htmlspecialchars($value, ENT_XML1) . '</Criteria>';
+            }
+            $body .= '</filters>';
+        }
+        return $body . '</ServiceRequest>';
+    }
+
+    /**
      * Parse a Host Asset search response into a qwebHostId => assetViewId map.
      * Raises on a non-SUCCESS responseCode so a bad request surfaces loudly
      * rather than silently resolving nothing.
