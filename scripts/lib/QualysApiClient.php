@@ -665,6 +665,71 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
     }
 
     /**
+     * Raw Host List Detection response for specific qweb host ids, untouched
+     * by parseHostDetectionFile(). Diagnostic-only (scripts/diagnose_host_raw.php),
+     * so fields the parser doesn't map can be seen in a real response before
+     * anything is built on them - same reasoning as
+     * fetchKnowledgeBaseRawXmlByIds().
+     *
+     * Sends the sync's own per-host parameters (show_tags, show_asset_id when
+     * configured) so the fields match what the sync actually receives. The
+     * agent scope tag and incremental date filter are left off: ids= already
+     * bounds the request, and neither changes which fields come back.
+     * No truncation_limit either, for the same reason.
+     *
+     * @param array<int, int>      $hostIds
+     * @param array<string, mixed> $extraParams opt-in output flags to try, e.g. show_qds=1
+     */
+    public function fetchHostDetectionsRawXmlByIds(array $hostIds, array $extraParams = []): string
+    {
+        if ($hostIds === []) {
+            return '';
+        }
+
+        $params = [
+            'action'    => 'list',
+            'show_tags' => 1,
+            'ids'       => implode(',', array_map('intval', $hostIds)),
+        ] + $this->assetIdParams() + $extraParams;
+
+        $tmpFile = $this->requestToFile('/fo/asset/host/vm/detection/', $params);
+        try {
+            return (string)file_get_contents($tmpFile);
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
+
+    /**
+     * Raw Host List (details=All) response for specific qweb host ids - the
+     * fetchHostList() counterpart of fetchHostDetectionsRawXmlByIds(), same
+     * parameter reasoning. Diagnostic-only.
+     *
+     * @param array<int, int>      $hostIds
+     * @param array<string, mixed> $extraParams opt-in output flags to try, e.g. show_trurisk=1
+     */
+    public function fetchHostListRawXmlByIds(array $hostIds, array $extraParams = []): string
+    {
+        if ($hostIds === []) {
+            return '';
+        }
+
+        $params = [
+            'action'    => 'list',
+            'details'   => 'All',
+            'show_tags' => 1,
+            'ids'       => implode(',', array_map('intval', $hostIds)),
+        ] + $this->assetIdParams() + $extraParams;
+
+        $tmpFile = $this->requestToFile('/fo/asset/host/', $params);
+        try {
+            return (string)file_get_contents($tmpFile);
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
+
+    /**
      * Plain asset inventory - Qualys's separate Host List endpoint
      * (/fo/asset/host/), NOT Host List Detection. Exists specifically to
      * catch an asset Qualys knows about but currently has zero open
