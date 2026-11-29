@@ -472,7 +472,7 @@ HC_PING_KEY=
 10 0,12 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kb-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_knowledge_base.php >> /var/log/vulndash/kb_sync.log 2>&1
 18,48 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run host-detection-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_host_detections.php >> /var/log/vulndash/detection_sync.log 2>&1
 25 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kb-missing-fetch php /var/www/dashboard.plainsightsecurity.co.uk/scripts/fetch_missing_kb_qids.php >> /var/log/vulndash/kb_missing_fetch.log 2>&1
-40 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run asset-inventory-reconcile php /var/www/dashboard.plainsightsecurity.co.uk/scripts/reconcile_asset_inventory.php --confirm >> /var/log/vulndash/asset_inventory_reconcile.log 2>&1
+40 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run asset-inventory-reconcile php /var/www/dashboard.plainsightsecurity.co.uk/scripts/reconcile_asset_inventory.php --confirm >> /var/log/vulndash/asset_inventory_reconcile.log 2>&1
 
 # --- Qualys queues (only call the API when something is queued) ---
 2,7,12,17,22,27,32,37,42,47,52,57 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run scan-requests php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_scan_requests.php >> /var/log/vulndash/scan_requests.log 2>&1

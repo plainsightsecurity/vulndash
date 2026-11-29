@@ -27,8 +27,8 @@ declare(strict_types=1);
  * qualys.api_version once if the picked version fails. Nothing on the
  * list means no call at all.
  *
- * Cron entry (as www-data) - every 6 hours, 15 minutes before each
- * reconcile (40 0,6,12,18), so a QID fetched here has its detections
+ * Cron entry (as www-data) - every 6 hours at :25, 15 minutes before a
+ * reconcile (hourly at :40), so a QID fetched here has its detections
  * written by the reconcile that follows:
  *   25 0,6,12,18 * * * php /var/www/dashboard.plainsightsecurity.co.uk/scripts/fetch_missing_kb_qids.php >> /var/log/vulndash/kb_missing_fetch.log 2>&1
  *

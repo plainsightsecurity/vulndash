@@ -152,7 +152,7 @@ return [
         'host_detection_auto_interval'  => true,              // default true
         'host_detection_cron_minutes'   => 30,                // default 30
         'host_detection_auto_intervals' => [30, 60, 120, 240], // default
-        'reconcile_runs_per_day'        => 4,                 // default 4 (40 0,6,12,18)
+        'reconcile_runs_per_day'        => 24,                // must match the crontab (hourly, 40 * * * *); default 4
     ],
 
     'audit' => [

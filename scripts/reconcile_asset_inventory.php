@@ -219,12 +219,13 @@ declare(strict_types=1);
  *                                                               # only for a deliberate,
  *                                                               # reviewed run, never in cron.
  *
- * Actual cron entry (confirmed 2026-11) - every 6 hours, throttled from
- * hourly on 2026-10-17 when the licence dropped to 25 calls per endpoint
- * per version per 24h:
- *   40 0,6,12,18 * * * php /var/www/dashboard.plainsightsecurity.co.uk/scripts/reconcile_asset_inventory.php --confirm >> /var/log/vulndash/asset_inventory_reconcile.log 2>&1
- * (written here as 0,6,12,18 - the crontab's step syntax would end this
- * comment block early)
+ * Actual cron entry - hourly at :40 again since 2026-11-29 (README "Cron
+ * jobs" has the full line, through scripts/cron-run). It was every 6 hours
+ * from 2026-10-17, when the licence dropped to 25 calls per endpoint per
+ * version per 24h; rotating across qualys.reconcile_api_versions spreads the
+ * hourly runs' calls across versions. sync.reconcile_runs_per_day (24) must
+ * match the crontab, so ApiBudget forecasts these calls and slows the host
+ * sync if they no longer fit.
  *
  * Each run is a PAIR of full pulls (Host List Detection + the Host List
  * call above), one call per page per endpoint - worth factoring in if API
