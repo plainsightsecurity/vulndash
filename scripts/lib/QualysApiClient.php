@@ -1393,10 +1393,32 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
         }
     }
 
+    /**
+     * Raw Host Asset search for the given criteria, optionally restricted to
+     * $fields via Qualys's documented ?fields= parameter (comma-separated,
+     * e.g. 'id,agentInfo,software'). Diagnostic-only
+     * (scripts/diagnose_hostasset_scaling.php).
+     *
+     * @param array<int, array{0: string, 1: string, 2: string}> $criteria [field, operator, value], ANDed
+     */
+    public function searchHostAssetsRaw(array $criteria, int $limit, ?string $fields = null): string
+    {
+        $path = '/qps/rest/2.0/search/am/hostasset' . ($fields !== null && $fields !== '' ? '?' . http_build_query(['fields' => $fields]) : '');
+        $tmp = $this->postQpsToFile($path, self::qpsSearchBody($criteria, $limit));
+        try {
+            return (string)file_get_contents($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
     /** @param array<int, array{0: string, 1: string, 2: string}> $criteria */
-    private static function qpsSearchBody(array $criteria): string
+    private static function qpsSearchBody(array $criteria, ?int $limit = null): string
     {
         $body = '<?xml version="1.0" encoding="UTF-8"?><ServiceRequest>';
+        if ($limit !== null) {
+            $body .= '<preferences><limitResults>' . max(1, $limit) . '</limitResults></preferences>';
+        }
         if ($criteria !== []) {
             $body .= '<filters>';
             foreach ($criteria as [$field, $operator, $value]) {
