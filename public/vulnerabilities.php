@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../src/bootstrap.php';
 
+use VulnDash\Lib\AgentInventoryRepository;
 use VulnDash\Lib\Auth;
 use VulnDash\Lib\CePlusDeadline;
 use VulnDash\Lib\Helpers;
@@ -62,6 +63,17 @@ if ($assetId !== null && $assetDetail === null) {
     <p><a class="btn btn-secondary" href="/assets">&larr; Back to assets</a></p>
     <?php
     require __DIR__ . '/../src/views/footer.php';
+    exit;
+}
+
+// An asset's page has tabs (2026-11-29): Overview - this findings list, the
+// default - plus Agent, Software and Accounts from the nightly agent
+// inventory sync. Those three are rendered by their own view before any of
+// the findings queries below run; they need none of them.
+$assetTab = 'overview';
+if ($assetDetail !== null && in_array($_GET['tab'] ?? '', ['agent', 'software', 'accounts'], true)) {
+    $assetTab = (string)$_GET['tab'];
+    require __DIR__ . '/../src/views/asset_inventory_tabs.php';
     exit;
 }
 
@@ -137,16 +149,11 @@ $pageTitle = $assetDetail ? ($assetDetail['hostname'] ?: $assetDetail['ip_addres
 require __DIR__ . '/../src/views/header.php';
 ?>
 
-<?php if ($assetDetail): ?>
-<div class="page-heading detail-heading-row">
-    <div>
-        <h1><?= Helpers::e($assetDetail['hostname'] ?: $assetDetail['ip_address'] ?: 'Unknown host') ?></h1>
-        <p class="page-subtitle">
-            <?= Helpers::e($assetDetail['ip_address'] ?: '—') ?><?php if (!empty($assetDetail['os'])): ?> · <?= Helpers::e($assetDetail['os']) ?><?php endif; ?> · showing open findings only (fixed items are excluded)
-        </p>
-    </div>
-    <a class="btn btn-secondary" href="/assets">&larr; Back to assets</a>
-</div>
+<?php if ($assetDetail):
+    $inventoryCounts = AgentInventoryRepository::counts((int)$assetDetail['id']);
+    $headingNote = 'showing open findings only (fixed items are excluded)';
+    require __DIR__ . '/../src/views/asset_heading.php';
+?>
 <div class="detail-grid">
     <?php $hostPanel = $assetDetail; require __DIR__ . '/../src/views/host_panel.php'; ?>
 </div>

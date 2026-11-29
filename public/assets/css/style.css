@@ -1908,6 +1908,40 @@ body.chart-fullscreen-open { overflow: hidden; }
 .badge-ce-fail { background: var(--sev-critical); color: #FCECEC; }
 .badge-ce-pass { background: var(--sev-low); color: #E9F5EF; }
 
+/* Tabs on an asset's page (src/views/asset_heading.php, 2026-11-29): plain
+   links under the heading, the current one underlined in --signal like the
+   top nav's active link. */
+.tab-nav {
+    display: flex;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--hairline);
+    margin: 0 0 1.25rem;
+}
+.tab-nav a {
+    padding: 0.55rem 0.9rem;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    white-space: nowrap;
+}
+.tab-nav a:hover { color: var(--text); text-decoration: none; }
+.tab-nav a.active { color: var(--text); border-bottom-color: var(--signal); font-weight: 600; }
+/* The Software and Accounts tabs' one- and two-column tables: exempt from
+   .vuln-table's 720px narrow-screen min-width (meant for the 9-column
+   findings list), which pushed Version off-screen on a phone. Long package
+   names wrap instead. */
+.vuln-table.inventory-table { min-width: 0; }
+.vuln-table.inventory-table td { overflow-wrap: anywhere; }
+
+.tab-nav .tab-count {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 400;
+}
+
 /* One full-width panel per row (decision 2026-11-29): side by side, the
    panel with the most rows set the height and left the others ragged. */
 .detail-grid {

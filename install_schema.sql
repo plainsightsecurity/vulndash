@@ -65,6 +65,29 @@ CREATE TABLE `agent_uninstall_queue` (
   CONSTRAINT `fk_uninstall_user` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=66 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `asset_accounts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_accounts` (
+  `asset_id` int unsigned NOT NULL,
+  `username` varchar(255) NOT NULL,
+  PRIMARY KEY (`asset_id`,`username`),
+  CONSTRAINT `fk_asset_accounts_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `asset_software`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_software` (
+  `asset_id` int unsigned NOT NULL,
+  `software_title_id` int unsigned NOT NULL,
+  `version` varchar(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`asset_id`,`software_title_id`,`version`),
+  KEY `idx_asset_software_title` (`software_title_id`),
+  CONSTRAINT `fk_asset_software_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_asset_software_title` FOREIGN KEY (`software_title_id`) REFERENCES `software_titles` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `asset_tags`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -106,6 +129,10 @@ CREATE TABLE `assets` (
   `qualys_first_found` datetime DEFAULT NULL,
   `serial_number` varchar(255) DEFAULT NULL,
   `hardware_uuid` varchar(64) DEFAULT NULL,
+  `agent_version` varchar(64) DEFAULT NULL,
+  `agent_status` varchar(64) DEFAULT NULL,
+  `agent_last_checked_in` datetime DEFAULT NULL,
+  `inventory_refreshed_at` datetime DEFAULT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -465,12 +492,22 @@ CREATE TABLE `scan_request_queue` (
   CONSTRAINT `fk_scan_request_user` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=310 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `software_titles`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `software_titles` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(512) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_software_titles_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `sync_log`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `sync_log` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
-  `sync_type` enum('knowledge_base','host_detections','exploit_intel','notifications') NOT NULL,
+  `sync_type` enum('knowledge_base','host_detections','exploit_intel','notifications','agent_inventory') NOT NULL,
   `started_at` datetime NOT NULL,
   `completed_at` datetime DEFAULT NULL,
   `status` enum('running','success','failed') NOT NULL DEFAULT 'running',

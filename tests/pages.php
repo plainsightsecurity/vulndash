@@ -12,6 +12,14 @@ require __DIR__ . '/lib.php';
 reset_db();
 seed_estate();
 
+// Agent inventory (Agent / Software / Accounts tabs of an asset's page) for
+// host-a, plus a package only host-b has, which must never reach a client.
+$pdo = \VulnDash\Lib\Database::getConnection();
+$pdo->exec("INSERT INTO software_titles (id, name) VALUES (1, 'OpenSSL'), (2, '7zip'), (3, 'b-only-package')");
+$pdo->exec("INSERT INTO asset_software (asset_id, software_title_id, version) VALUES (1, 1, '3.0.13'), (1, 2, '23.01'), (2, 3, '1.0')");
+$pdo->exec("INSERT INTO asset_accounts (asset_id, username) VALUES (1, 'Administrator'), (2, 'b-only-account')");
+$pdo->exec("UPDATE assets SET agent_version = '7.0.0.69', agent_status = 'STATUS_ACTIVE', agent_last_checked_in = '2026-11-29 19:07:24', inventory_refreshed_at = NOW() WHERE id = 1");
+
 const OTHER_TENANTS = ['host-b', 'host-untagged'];
 
 // [role, page, query, expect, mustContain[], mustNotContain[]]
@@ -71,6 +79,17 @@ $cases = [
     ['as_client', 'search.php',          'q=host',            'html',  [], OTHER_TENANTS],
     ['as_client', 'preferences.php',     '',                  'html',  ['Return to admin'], []],
     ['as_client', 'admin/users.php',     '',                  '403',   [], []],
+    // Asset page tabs (2026-11-29): Overview by default, inventory tabs on ?tab=.
+    ['client', 'vulnerabilities.php',    'asset_id=1',        'html',  ['aria-current="page">Overview', 'Software <span class="tab-count">2</span>', 'Accounts <span class="tab-count">1</span>', 'Critical remote code execution'], OTHER_TENANTS],
+    ['client', 'vulnerabilities.php',    'asset_id=1&tab=agent', 'html', ['7.0.0.69', '<dd>Active</dd>', 'Agent inventory last refreshed'], OTHER_TENANTS],
+    ['client', 'vulnerabilities.php',    'asset_id=1&tab=software', 'html', ['OpenSSL', '3.0.13', '7zip', '2 packages'], array_merge(OTHER_TENANTS, ['b-only-package', 'Critical remote code execution'])],
+    ['client', 'vulnerabilities.php',    'asset_id=1&tab=software&q=ssl&sort=version&dir=desc', 'html', ['OpenSSL', '1 package matching'], ['7zip', 'b-only-package']],
+    ['client', 'vulnerabilities.php',    'asset_id=1&tab=accounts', 'html', ['Administrator'], array_merge(OTHER_TENANTS, ['b-only-account'])],
+    ['client', 'vulnerabilities.php',    'asset_id=1&tab=nonsense', 'html', ['aria-current="page">Overview'], OTHER_TENANTS],
+    ['client', 'vulnerabilities.php',    'asset_id=2&tab=software', 'any', [], array_merge(OTHER_TENANTS, ['b-only-package'])],
+    ['client', 'vulnerabilities.php',    'asset_id=2&tab=accounts', 'any', [], array_merge(OTHER_TENANTS, ['b-only-account'])],
+    ['admin',  'vulnerabilities.php',    'asset_id=3&tab=software', 'html', ['Not collected yet', 'No software recorded'], []],
+    ['admin',  'vulnerabilities.php',    'asset_id=2&tab=accounts', 'html', ['b-only-account'], []],
     ['client', 'admin/api_usage.php',    '',                  '403',   [], []],
     ['client', 'admin/agent_setup.php',  '',                  '403',   [], []],
 ];

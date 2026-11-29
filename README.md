@@ -20,7 +20,9 @@ What it does:
   `VulnerabilityRepository::buildTagScopeJoin()`): Dashboard (risk score,
   severity and CE+ counts), Trends, CE+ Readiness (per-host pass / at risk /
   fail, assessment dates, projections), Assets (on-demand scans, agent
-  install command, agent uninstalls), Vulnerabilities and detail pages, Top
+  install command, agent uninstalls; each asset's page has Agent, Software
+  and Accounts tabs from the nightly agent inventory), Vulnerabilities and
+  detail pages, Top
   fixes, Search, Reports (CSV and PDF), Preferences, and an in-app Guide.
 - **Accounts**: tag-scoped client accounts, client organisations with
   delegated organisation admins and user limits, CSV bulk import, TOTP
@@ -474,6 +476,9 @@ HC_PING_KEY=
 25 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kb-missing-fetch php /var/www/dashboard.plainsightsecurity.co.uk/scripts/fetch_missing_kb_qids.php >> /var/log/vulndash/kb_missing_fetch.log 2>&1
 40 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run asset-inventory-reconcile php /var/www/dashboard.plainsightsecurity.co.uk/scripts/reconcile_asset_inventory.php --confirm >> /var/log/vulndash/asset_inventory_reconcile.log 2>&1
 
+# --- Qualys QPS (Asset Management API - not covered by the 25/day limit) ---
+4 1 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run agent-inventory-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_agent_inventory.php >> /var/log/vulndash/agent_inventory.log 2>&1
+
 # --- Qualys queues (only call the API when something is queued) ---
 2,7,12,17,22,27,32,37,42,47,52,57 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run scan-requests php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_scan_requests.php >> /var/log/vulndash/scan_requests.log 2>&1
 17,37,57 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run agent-uninstalls php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_agent_uninstalls.php --confirm >> /var/log/vulndash/deletion.log 2>&1
@@ -788,6 +793,38 @@ the table migration above:
 ```bash
 mysql -u root -p vulndash < database/migrations/2026-07-add-resolution-cvss.sql
 ```
+
+## Agent inventory (software, accounts, agent details)
+
+Each asset's page (Assets, then a host) has four tabs: **Overview** (the
+Host panel and findings, as before - the default), **Agent** (agent version,
+status, last check-in), **Software** (installed packages and versions,
+searchable and sortable) and **Accounts** (local account usernames).
+
+The data comes from `scripts/sync_agent_inventory.php`, nightly at 01:04. It
+pulls every agent host's record from Qualys's Host Asset search
+(`/qps/rest/2.0/search/am/hostasset`), restricted with `?fields=` to just
+what's stored - about a third of a full record; open ports and Qualys's own
+copy of the detections are left out. That is the QPS (Asset Management)
+API, which the licence's 25-calls-per-endpoint-per-day limit doesn't cover:
+a one-off probe made 30 calls in a row on 2026-11-29 with none refused. One call per `qualys.inventory_page_size` hosts (default 100),
+so one call at today's ~90 hosts and 100 at 10,000.
+
+Each run replaces a host's software and accounts with what Qualys reports
+now - no history. Every tab says when the host's inventory was last
+refreshed, or that it hasn't been collected yet. A host Qualys doesn't
+return, or that the run didn't reach, keeps its previous data and its old
+date. The run shows on the sync status panel and in the sync-health alerts
+as "Agent inventory sync"; `--dry-run` fetches and summarises without
+writing.
+
+Sizing: software is almost all of it - roughly 165 bytes per package on the
+wire, a few hundred to a couple of thousand packages per host. Names are
+stored once (`software_titles`), so `asset_software` rows stay small, but at
+10,000 hosts that table is still millions of rows (1-2 GB with indexes).
+MySQL wants its indexes in the buffer pool (512 MB on today's 2 GB server):
+somewhere around 1,000-2,000 hosts, move to a 4-8 GB server and raise
+`innodb_buffer_pool_size` to about half of it.
 
 ## Exploitability intelligence (CISA KEV + FIRST EPSS)
 

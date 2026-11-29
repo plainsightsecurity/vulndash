@@ -89,6 +89,9 @@ return [
         'show_asset_id'                     => true,  // default false; ask Qualys for ASSET_ID (scans/uninstall)
         'reconcile_max_removal_percent'     => 50,    // safety brake on bulk deletes / clears
 
+        // --- agent inventory sync (scripts/sync_agent_inventory.php, QPS) ---------
+        'inventory_page_size'               => 100,   // hosts per Host Asset search call (default 100, max 1000)
+
         // --- knowledge base sync -------------------------------------------------
         'kb_incremental_overlap_minutes' => 1440,     // default 60; 24h catches late-modified QIDs
         'kb_max_records_per_window'      => 1900,     // default 100; Qualys truncates silently above ~2000

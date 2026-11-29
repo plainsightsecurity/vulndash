@@ -190,6 +190,7 @@ require __DIR__ . '/../src/views/header.php';
         <li>Filters set by clicking through from another page (a QID, CVE, category, OS or age band) show as chips above the table. Click the &times; on a chip to remove it.</li>
     </ul>
     <p>Clicking a hostname on the <a href="#assets">Assets</a> page opens this list for just that asset, with a <strong>Host</strong> panel above it: its IP, operating system, last agent report, last boot, when Qualys first saw it, and its serial number and hardware UUID.</p>
+    <p>That page has tabs along the top. <strong>Overview</strong>, the default, is the panel and list described here. <strong>Agent</strong> shows the Qualys agent's version, status and when it last checked in; <strong>Software</strong> lists the installed software and versions, with a search box; <strong>Accounts</strong> lists the local user accounts. Those three are collected from Qualys overnight, and each tab says when it was last refreshed.</p>
 </section>
 
 <!-- ================================================================== -->

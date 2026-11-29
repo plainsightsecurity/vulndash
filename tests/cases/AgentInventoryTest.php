@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+// The nightly agent inventory sync (scripts/sync_agent_inventory.php): paging
+// through the Host Asset search, what it stores, what it leaves alone, and
+// how it fails. Runs the real script against a stand-in Qualys server (PHP's
+// built-in server) that serves pages from files the test writes.
+
+use VulnDash\Lib\Database;
+
+/**
+ * Runs the sync once. $pages are the HostAsset XML strings for each page, in
+ * order; every page but the last says hasMoreRecords with lastId = that
+ * page's last host id. $errorPage (1-based) answers that page with an error
+ * response instead. Returns [exit code, output, request log lines].
+ */
+function run_inventory_sync(array $pages, ?int $errorPage = null, array $args = []): array
+{
+    $dir = sys_get_temp_dir() . '/vdfakeinv' . bin2hex(random_bytes(4));
+    mkdir($dir);
+    foreach ($pages as $i => $xml) {
+        $n = $i + 1;
+        if ($n === $errorPage) {
+            $body = '<responseCode>INVALID_REQUEST</responseCode><responseErrorDetails><errorMessage>simulated failure</errorMessage></responseErrorDetails>';
+        } else {
+            preg_match_all('#<HostAsset><id>(\d+)</id>#', $xml, $m);
+            $more = $n < count($pages);
+            $body = '<responseCode>SUCCESS</responseCode><count>' . count($m[1]) . '</count><hasMoreRecords>' . ($more ? 'true' : 'false') . '</hasMoreRecords>'
+                . ($more ? '<lastId>' . end($m[1]) . '</lastId>' : '') . '<data>' . $xml . '</data>';
+        }
+        file_put_contents("$dir/page$n.xml", '<?xml version="1.0" encoding="UTF-8"?><ServiceResponse>' . $body . '</ServiceResponse>');
+    }
+    file_put_contents("$dir/router.php", <<<'PHP'
+<?php
+$n = (int)@file_get_contents(__DIR__ . '/count') + 1;
+file_put_contents(__DIR__ . '/count', (string)$n);
+file_put_contents(__DIR__ . '/requests.log', $_SERVER['REQUEST_URI'] . ' ' . file_get_contents('php://input') . "\n", FILE_APPEND);
+header('Content-Type: application/xml');
+readfile(__DIR__ . "/page$n.xml");
+PHP);
+    $port = 20000 + random_int(0, 9999);
+    $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/router.php"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $p);
+    for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) {
+        usleep(100000);
+    }
+
+    $cfg = require __DIR__ . '/../config.test.php';
+    $cfg['qualys']['api_base_url'] = "http://127.0.0.1:$port";
+    $cfg['qualys']['inventory_page_size'] = 2;
+    file_put_contents("$dir/config.php", '<?php return ' . var_export($cfg, true) . ';');
+
+    try {
+        $proc = proc_open(array_merge([PHP_BINARY, __DIR__ . '/../../scripts/sync_agent_inventory.php'], $args),
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, ['VULNDASH_CONFIG' => "$dir/config.php"] + getenv());
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        $exit = proc_close($proc);
+        $requests = array_values(array_filter(explode("\n", (string)@file_get_contents("$dir/requests.log"))));
+    } finally {
+        proc_terminate($server);
+        proc_close($server);
+        array_map('unlink', glob("$dir/*"));
+        rmdir($dir);
+    }
+    return [$exit, $output, $requests];
+}
+
+function inv_host(int $assetId, int $qwebId, ?array $software, ?array $accounts, string $version = '7.0.0.69'): string
+{
+    $xml = "<HostAsset><id>{$assetId}</id><qwebHostId>{$qwebId}</qwebHostId>"
+        . "<agentInfo><agentVersion>{$version}</agentVersion><status>STATUS_ACTIVE</status><lastCheckedIn>2026-11-29T19:07:24Z</lastCheckedIn></agentInfo>";
+    if ($accounts !== null) {
+        $xml .= '<account><list>' . implode('', array_map(static fn($u) => "<HostAssetAccount><username>{$u}</username></HostAssetAccount>", $accounts)) . '</list></account>';
+    }
+    if ($software !== null) {
+        $xml .= '<software><list>' . implode('', array_map(static fn($s) => "<HostAssetSoftware><name>{$s[0]}</name><version>{$s[1]}</version></HostAssetSoftware>", $software)) . '</list></software>';
+    }
+    return $xml . '</HostAsset>';
+}
+
+function seed_inventory_assets(): void
+{
+    Database::getConnection()->exec("INSERT INTO assets (id, qualys_host_id, hostname) VALUES (1, 5001, 'win-01'), (2, 5002, 'linux-01')");
+}
+
+function software_of(int $assetId): array
+{
+    $stmt = Database::getConnection()->prepare('SELECT st.name, s.version FROM asset_software s JOIN software_titles st ON st.id = s.software_title_id WHERE s.asset_id = ? ORDER BY st.name, s.version');
+    $stmt->execute([$assetId]);
+    return array_map(static fn($r) => $r['name'] . ' ' . $r['version'], $stmt->fetchAll());
+}
+
+function accounts_of(int $assetId): array
+{
+    $stmt = Database::getConnection()->prepare('SELECT username FROM asset_accounts WHERE asset_id = ? ORDER BY username');
+    $stmt->execute([$assetId]);
+    return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+}
+
+test('pages through the search and stores agent details, software and accounts', function () {
+    seed_inventory_assets();
+    [$exit, $out, $requests] = run_inventory_sync([
+        inv_host(101, 5001, [['OpenSSL', '3.0.13'], ['7zip', '23.01'], ['7zip', '23.01']], ['Administrator', 'Guest'])
+            . inv_host(102, 5002, [['openssh-server', '9.6p1']], ['root']),
+        inv_host(103, 9999, [['Unknown', '1']], ['x']),   // not a host this app stores
+    ]);
+    eq($exit, 0, "exit\n$out");
+    eq(count($requests), 2, 'two pages, two calls');
+    ok(str_contains($requests[0], '/qps/rest/2.0/search/am/hostasset?fields=id,qwebHostId,agentInfo.agentVersion,'), 'leaf-path fields with plain commas: ' . $requests[0]);
+    ok(str_contains($requests[0], '<Criteria field="tagName" operator="EQUALS">Cloud Agent</Criteria>'), 'scoped to the agent tag');
+    ok(!str_contains($requests[0], 'field="id"'), 'first page has no cursor');
+    ok(str_contains($requests[1], '<Criteria field="id" operator="GREATER">102</Criteria>'), 'second page continues after lastId');
+    ok(str_contains($requests[1], '<limitResults>2</limitResults>'), 'page size from config');
+
+    eq(software_of(1), ['7zip 23.01', 'OpenSSL 3.0.13'], 'duplicate entry folded');
+    eq(accounts_of(1), ['Administrator', 'Guest']);
+    eq(software_of(2), ['openssh-server 9.6p1']);
+    $a = Database::getConnection()->query('SELECT agent_version, agent_status, agent_last_checked_in, inventory_refreshed_at FROM assets WHERE id = 1')->fetch();
+    eq([$a['agent_version'], $a['agent_status'], $a['agent_last_checked_in']], ['7.0.0.69', 'STATUS_ACTIVE', '2026-11-29 19:07:24'], 'agent details (UTC)');
+    ok($a['inventory_refreshed_at'] !== null, 'refresh time stamped');
+
+    $log = Database::getConnection()->query("SELECT status, records_processed FROM sync_log WHERE sync_type = 'agent_inventory'")->fetch();
+    eq([$log['status'], (int)$log['records_processed']], ['success', 2], 'sync_log: two hosts stored, unknown one skipped');
+    ok(str_contains($out, 'stored 2, skipped 1'), 'summary line');
+});
+
+test('a later run replaces software and accounts, keeps a section Qualys did not send, and prunes unused titles', function () {
+    seed_inventory_assets();
+    run_inventory_sync([inv_host(101, 5001, [['OpenSSL', '3.0.13'], ['Notepad++', '8.6']], ['Administrator']) . inv_host(102, 5002, [['openssh-server', '9.6p1']], ['root'])]);
+    run_inventory_sync([inv_host(101, 5001, [['OpenSSL', '3.0.15']], ['Administrator', 'svc-backup'], '7.1.0.10') . inv_host(102, 5002, null, ['root', 'deploy'])]);
+
+    eq(software_of(1), ['OpenSSL 3.0.15'], 'replaced, not merged');
+    eq(accounts_of(1), ['Administrator', 'svc-backup']);
+    eq(software_of(2), ['openssh-server 9.6p1'], 'no software section sent - previous list kept');
+    eq(accounts_of(2), ['deploy', 'root'], 'accounts still replaced');
+    eq(Database::getConnection()->query('SELECT agent_version FROM assets WHERE id = 1')->fetchColumn(), '7.1.0.10');
+    eq((int)Database::getConnection()->query("SELECT COUNT(*) FROM software_titles WHERE name = 'Notepad++'")->fetchColumn(), 0, 'unused title pruned');
+});
+
+test('a failed page marks the run failed and keeps what was already stored', function () {
+    seed_inventory_assets();
+    run_inventory_sync([inv_host(101, 5001, [['OpenSSL', '3.0.13']], ['Administrator']) . inv_host(102, 5002, [['openssh-server', '9.6p1']], ['root'])]);
+    [$exit, $out] = run_inventory_sync([
+        inv_host(101, 5001, [['OpenSSL', '3.0.15']], ['Administrator']) . inv_host(102, 5002, [['openssh-server', '9.7p1']], ['root']),
+        'unused',
+    ], 2);
+    eq($exit, 1, "exit\n$out");
+    ok(str_contains($out, 'INVALID_REQUEST: simulated failure'), 'reason in output');
+    eq(software_of(1), ['OpenSSL 3.0.15'], 'first page still written');
+    $log = Database::getConnection()->query("SELECT status, error_message FROM sync_log WHERE sync_type = 'agent_inventory' ORDER BY id DESC LIMIT 1")->fetch();
+    eq($log['status'], 'failed');
+    ok(str_contains((string)$log['error_message'], 'simulated failure'), 'error recorded');
+});
+
+test('--dry-run fetches but writes nothing', function () {
+    seed_inventory_assets();
+    [$exit, $out] = run_inventory_sync([inv_host(101, 5001, [['OpenSSL', '3.0.13']], ['Administrator'])], null, ['--dry-run']);
+    eq($exit, 0, $out);
+    eq(software_of(1), []);
+    eq((int)Database::getConnection()->query("SELECT COUNT(*) FROM sync_log WHERE sync_type = 'agent_inventory'")->fetchColumn(), 0, 'no sync_log row');
+    ok(str_contains($out, 'Dry run - nothing written'), 'says so');
+});

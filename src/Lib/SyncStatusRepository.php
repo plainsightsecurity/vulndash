@@ -6,8 +6,9 @@ namespace VulnDash\Lib;
 /**
  * Reads sync_log for the "last sync" status strip shown on the dashboard -
  * purely informational, no writes. The cron jobs
- * (scripts/sync_knowledge_base.php, scripts/sync_host_detections.php and,
- * since 2026-11-27, scripts/sync_exploit_intel.php)
+ * (scripts/sync_knowledge_base.php, scripts/sync_host_detections.php,
+ * since 2026-11-27 scripts/sync_exploit_intel.php, and since 2026-11-29
+ * scripts/sync_agent_inventory.php)
  * already write a sync_log row on every run regardless of outcome; this
  * just summarises the most recent state per sync_type so a stuck or
  * silently-failing cron job is visible on the page itself, rather than
@@ -31,6 +32,7 @@ class SyncStatusRepository
         'knowledge_base'  => 'Knowledge Base sync',
         'host_detections' => 'Host detection sync',
         'exploit_intel'   => 'Exploit intel sync (CISA KEV + EPSS)',
+        'agent_inventory' => 'Agent inventory sync (software, accounts)',
     ];
 
     /**
@@ -66,6 +68,7 @@ class SyncStatusRepository
         'knowledge_base'  => 1440,
         'host_detections' => 180,
         'exploit_intel'   => 360,   // 00:30, 06:30, 12:30, 18:30
+        'agent_inventory' => 1440,  // nightly, 01:04 (2026-11-29)
     ];
 
     /**

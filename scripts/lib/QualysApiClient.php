@@ -1344,84 +1344,6 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
         return $map;
     }
 
-    /**
-     * Raw Host Asset search response (POST /qps/rest/2.0/search/am/hostasset)
-     * for specific qweb host ids - the same request shape
-     * resolveAssetViewIdsByHostIds() sends, untouched by any parser.
-     * Diagnostic-only (scripts/diagnose_hostasset_raw.php): the full
-     * HostAsset record carries the agent's inventory (software, open ports,
-     * network interfaces, hardware, agent info), none of which this app
-     * reads, so a real response is needed to see what comes back and how
-     * big it is before anything is built on it.
-     *
-     * @param array<int, int> $hostIds
-     */
-    public function fetchHostAssetRawXmlByHostIds(array $hostIds): string
-    {
-        $hostIds = array_values(array_unique(array_filter(array_map('intval', $hostIds), static fn ($v) => $v > 0)));
-        if ($hostIds === []) {
-            return '';
-        }
-        $body = '<?xml version="1.0" encoding="UTF-8"?>'
-            . '<ServiceRequest>'
-            . '<preferences><limitResults>' . count($hostIds) . '</limitResults></preferences>'
-            . '<filters><Criteria field="qwebHostId" operator="IN">' . implode(',', $hostIds) . '</Criteria></filters>'
-            . '</ServiceRequest>';
-        $tmp = $this->postQpsToFile('/qps/rest/2.0/search/am/hostasset', $body);
-        try {
-            return (string)file_get_contents($tmp);
-        } finally {
-            @unlink($tmp);
-        }
-    }
-
-    /**
-     * Raw Host Asset count (POST /qps/rest/2.0/count/am/hostasset) for the
-     * given criteria - a few bytes back, no records. Diagnostic-only: used
-     * by scripts/probe_qps_rate_limit.php precisely because nothing else in
-     * the app calls this endpoint.
-     *
-     * @param array<int, array{0: string, 1: string, 2: string}> $criteria [field, operator, value], ANDed
-     */
-    public function countHostAssetsRaw(array $criteria): string
-    {
-        $tmp = $this->postQpsToFile('/qps/rest/2.0/count/am/hostasset', self::qpsSearchBody($criteria));
-        try {
-            return (string)file_get_contents($tmp);
-        } finally {
-            @unlink($tmp);
-        }
-    }
-
-    /**
-     * Raw Host Asset search for the given criteria, optionally restricted to
-     * $fields via Qualys's documented ?fields= parameter (comma-separated,
-     * e.g. 'id,agentInfo,software'). Diagnostic-only
-     * (scripts/diagnose_hostasset_scaling.php).
-     *
-     * $trailingSlash and $encodeFields exist because the first live try
-     * (2026-11-29: no slash, commas sent as %2C) matched 0 hosts while the
-     * same search without ?fields= matched 1, and Qualys's own example
-     * differs on both counts (".../search/am/hostasset/?fields=id,agentInfo...").
-     *
-     * @param array<int, array{0: string, 1: string, 2: string}> $criteria [field, operator, value], ANDed
-     */
-    public function searchHostAssetsRaw(array $criteria, int $limit, ?string $fields = null, bool $trailingSlash = false, bool $encodeFields = true): string
-    {
-        $path = '/qps/rest/2.0/search/am/hostasset' . ($trailingSlash ? '/' : '');
-        if ($fields !== null && $fields !== '') {
-            // Plain commas are safe unencoded in a query string; the caller
-            // validates $fields to letters, digits, dots, underscores and commas.
-            $path .= '?fields=' . ($encodeFields ? rawurlencode($fields) : $fields);
-        }
-        $tmp = $this->postQpsToFile($path, self::qpsSearchBody($criteria, $limit));
-        try {
-            return (string)file_get_contents($tmp);
-        } finally {
-            @unlink($tmp);
-        }
-    }
-
     /** @param array<int, array{0: string, 1: string, 2: string}> $criteria */
     private static function qpsSearchBody(array $criteria, ?int $limit = null): string
     {
@@ -1438,6 +1360,177 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
             $body .= '</filters>';
         }
         return $body . '</ServiceRequest>';
+    }
+
+    /**
+     * The Host Asset fields the agent-inventory sync stores, as leaf paths -
+     * Qualys's ?fields= returns nothing for a whole-section name like
+     * "software" but does honour list paths, and must be sent with plain
+     * commas (encoded as %2C the search matches no hosts at all). Both
+     * confirmed against the live API with a one-off diagnostic (2026-11-29,
+     * since removed), which cut one host's record from 96 KB to 32 KB.
+     */
+    private const INVENTORY_FIELDS = 'id,qwebHostId,agentInfo.agentVersion,agentInfo.status,agentInfo.lastCheckedIn,'
+        . 'account.list.HostAssetAccount.username,'
+        . 'software.list.HostAssetSoftware.name,software.list.HostAssetSoftware.version';
+
+    /**
+     * Every host carrying $scopeTag with its agent details, local accounts
+     * and installed software, from the Host Asset search
+     * (POST /qps/rest/2.0/search/am/hostasset) - for
+     * scripts/sync_agent_inventory.php. QPS, so outside the VM API's
+     * 25-calls-per-endpoint-per-day licence limit (a one-off probe made 30
+     * calls in a row on 2026-11-29 and none were refused).
+     *
+     * Paged with Qualys's documented lastId cursor: a page with
+     * <hasMoreRecords>true</hasMoreRecords> is followed by the same search
+     * plus id GREATER <lastId>. One call per $pageSize hosts. Each response
+     * is read as a stream, one host at a time, so a page of large software
+     * lists never has to fit in memory whole.
+     *
+     * Yields one row per host:
+     *   qweb_host_id, agent_version, agent_status, agent_last_checked_in (UTC),
+     *   software: list of ['name' => string, 'version' => string], or NULL
+     *             when the response has no software section at all
+     *   accounts: list of usernames, or NULL likewise
+     * NULL (section absent) and [] (section present, empty) differ on
+     * purpose: the writer replaces stored data only for a section Qualys
+     * actually sent.
+     *
+     * @return iterable<int, array<string, mixed>>
+     */
+    public function fetchAgentInventory(string $scopeTag, int $pageSize = 100): iterable
+    {
+        $pageSize = max(1, min(1000, $pageSize));
+        $lastId = null;
+        do {
+            $criteria = $scopeTag !== '' ? [['tagName', 'EQUALS', $scopeTag]] : [];
+            if ($lastId !== null) {
+                $criteria[] = ['id', 'GREATER', (string)$lastId];
+            }
+            $tmp = $this->postQpsToFile('/qps/rest/2.0/search/am/hostasset?fields=' . self::INVENTORY_FIELDS, self::qpsSearchBody($criteria, $pageSize));
+            try {
+                $page = $this->parseInventoryFile($tmp);
+                yield from $page;
+                ['has_more' => $hasMore, 'last_id' => $nextId] = $page->getReturn();
+            } finally {
+                @unlink($tmp);
+            }
+            if ($hasMore) {
+                // A cursor that doesn't move would page forever.
+                if ($nextId === null || ($lastId !== null && $nextId <= $lastId)) {
+                    throw new \RuntimeException('Qualys Host Asset search said there were more records but gave no usable lastId (' . var_export($nextId, true) . ') - stopping rather than paging forever.');
+                }
+                $lastId = $nextId;
+            }
+        } while ($hasMore);
+    }
+
+    /**
+     * Streams one Host Asset search page (see fetchAgentInventory()),
+     * yielding a row per <HostAsset> and returning the page's paging state.
+     * Raises on a non-SUCCESS responseCode.
+     *
+     * @return \Generator<int, array<string, mixed>, mixed, array{has_more: bool, last_id: ?int}>
+     */
+    private function parseInventoryFile(string $path): \Generator
+    {
+        $reader = new \XMLReader();
+        if (!$reader->open($path)) {
+            throw new \RuntimeException('Could not open the Qualys Host Asset search response.');
+        }
+        $code = null;
+        $error = '';
+        $hasMore = false;
+        $lastId = null;
+        try {
+            while ($reader->read()) {
+                if ($reader->nodeType !== \XMLReader::ELEMENT) {
+                    continue;
+                }
+                // The paging/status elements are direct children of
+                // <ServiceResponse> and come before <data>.
+                if ($reader->depth === 1) {
+                    switch ($reader->name) {
+                        case 'responseCode':
+                            $code = trim($reader->readString());
+                            break;
+                        case 'hasMoreRecords':
+                            $hasMore = strtolower(trim($reader->readString())) === 'true';
+                            break;
+                        case 'lastId':
+                            $v = trim($reader->readString());
+                            $lastId = ctype_digit($v) ? (int)$v : null;
+                            break;
+                        case 'responseErrorDetails':
+                            $error = trim((string)preg_replace('/\s+/', ' ', $reader->readString()));
+                            break;
+                    }
+                    continue;
+                }
+                if ($reader->name !== 'HostAsset') {
+                    continue;
+                }
+                if ($code !== null && $code !== 'SUCCESS') {
+                    break;
+                }
+                // No next() here: the loop's read() would then step past the
+                // following <HostAsset>, skipping every second host. read()
+                // just walks through this one's children, which match nothing.
+                $host = new \SimpleXMLElement($reader->readOuterXml());
+                yield $this->inventoryRow($host);
+            }
+        } finally {
+            $reader->close();
+        }
+        if ($code !== 'SUCCESS') {
+            throw new \RuntimeException('Qualys Host Asset search returned ' . ($code ?? 'no responseCode') . ($error !== '' ? ": {$error}" : ''));
+        }
+        return ['has_more' => $hasMore, 'last_id' => $lastId];
+    }
+
+    /** @return array<string, mixed> one fetchAgentInventory() row */
+    private function inventoryRow(\SimpleXMLElement $host): array
+    {
+        $agent = $host->agentInfo ?? null;
+        $checkedIn = null;
+        if ($agent !== null && isset($agent->lastCheckedIn)) {
+            // Seen flat (<lastCheckedIn>2026-...Z</lastCheckedIn>); Qualys
+            // nests some dates in <date>, so accept that too.
+            $raw = isset($agent->lastCheckedIn->date) ? (string)$agent->lastCheckedIn->date : (string)$agent->lastCheckedIn;
+            $checkedIn = $this->toMysqlDatetime($raw);
+        }
+
+        $software = null;
+        if (isset($host->software)) {
+            $software = [];
+            foreach ($host->software->list->HostAssetSoftware ?? [] as $sw) {
+                $name = trim((string)$sw->name);
+                if ($name !== '') {
+                    $software[] = ['name' => $name, 'version' => trim((string)$sw->version)];
+                }
+            }
+        }
+
+        $accounts = null;
+        if (isset($host->account)) {
+            $accounts = [];
+            foreach ($host->account->list->HostAssetAccount ?? [] as $acct) {
+                $username = trim((string)$acct->username);
+                if ($username !== '') {
+                    $accounts[] = $username;
+                }
+            }
+        }
+
+        return [
+            'qweb_host_id'          => (int)$host->qwebHostId,
+            'agent_version'         => $this->optionalText($agent->agentVersion ?? null, 64),
+            'agent_status'          => $this->optionalText($agent->status ?? null, 64),
+            'agent_last_checked_in' => $checkedIn,
+            'software'              => $software,
+            'accounts'              => $accounts,
+        ];
     }
 
     /**
