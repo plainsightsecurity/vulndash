@@ -17,16 +17,16 @@ declare(strict_types=1);
  *      e.g. because every agent scan bumps them - every host is pulled daily.
  *
  *   2. Does ?fields= cut the record down to what we'd store? Fetches one
- *      host's record in full and again with --fields (default
+ *      host's record in full and with --fields in several forms (default
  *      id,qwebHostId,agentInfo,account,software), and compares which sections
  *      come back and the size. The full record carries a vuln section
  *      (~45% of it on the first host checked) that duplicates Host List
  *      Detection.
  *
- * Then projects both onto 10,000 hosts. Five QPS calls; responses are
- * counts plus two single-host records. Raw responses for the two records are
- * saved (mode 0600, --out-dir). Does not write to the database (only the API
- * call log).
+ * Then projects both onto 10,000 hosts. Eight QPS calls: three counts and
+ * five single-host searches (the full record plus four ?fields= forms - see
+ * part 2 below). Every search response is saved (mode 0600, --out-dir).
+ * Does not write to the database (only the API call log).
  *
  * Usage:
  *   php scripts/diagnose_hostasset_scaling.php
@@ -168,29 +168,62 @@ try {
     }
 
     // --- 2. Full record vs ?fields= -----------------------------------------
+    // The first live run (no slash, commas sent as %2C) matched 0 hosts with
+    // ?fields= while the same search without it matched the host, so this
+    // tries the variants Qualys's own example differs on, side by side.
     $byHost = [['qwebHostId', 'EQUALS', (string)$hostId]];
+    $variants = [
+        'full'                      => [null, false, true],
+        'fields, slash, plain ,'    => [$fields, true, false],
+        'fields, no slash, plain ,' => [$fields, false, false],
+        'fields, slash, %2C'        => [$fields, true, true],
+        'id,qwebHostId, slash'      => ['id,qwebHostId', true, false],
+    ];
     $records = [];
-    foreach (['full' => null, 'fields' => $fields] as $label => $fieldList) {
-        $raw = $client->searchHostAssetsRaw($byHost, 1, $fieldList);
-        $path = $outDir . "/hostasset_{$label}_" . date('Ymd_His') . '.xml';
+    $stamp = date('Ymd_His');
+    $n = 0;
+    foreach ($variants as $label => [$fieldList, $slash, $encode]) {
+        $n++;
+        $raw = $client->searchHostAssetsRaw($byHost, 1, $fieldList, $slash, $encode);
+        $path = $outDir . "/hostasset_{$stamp}_{$n}.xml";
         if (file_put_contents($path, $raw) !== false) {
             @chmod($path, 0600);
         }
-        $xml = qps_xml($raw, "search ({$label})");
-        $asset = $xml->data->HostAsset[0] ?? null;
-        if ($asset === null) {
-            throw new \RuntimeException("search ({$label}): no HostAsset returned for qweb host id {$hostId}.");
+        try {
+            $xml = qps_xml($raw, "search ({$label})");
+        } catch (\RuntimeException $e) {
+            $records[$label] = ['error' => $e->getMessage(), 'path' => $path];
+            continue;
         }
-        $records[$label] = ['bytes' => strlen((string)$asset->asXML()), 'sections' => sections($asset), 'path' => $path];
+        $asset = $xml->data->HostAsset[0] ?? null;
+        $records[$label] = $asset === null
+            ? ['error' => 'SUCCESS but ' . trim((string)($xml->count ?? '?')) . ' records', 'path' => $path]
+            : ['bytes' => strlen((string)$asset->asXML()), 'sections' => sections($asset), 'path' => $path];
     }
 
-    fwrite(STDOUT, "\n2. One host's record, in full and with ?fields={$fields}\n");
+    fwrite(STDOUT, "\n2. One host's record, in full and restricted with ?fields= (requested: {$fields})\n");
+    foreach ($records as $label => $r) {
+        fwrite(STDOUT, sprintf("   %-27s %s  [%s]\n", $label . ':', isset($r['error']) ? $r['error'] : fmt_bytes($r['bytes']) . ', sections: ' . implode(', ', array_keys($r['sections'])), $r['path']));
+    }
+    if (!isset($records['full']['bytes'])) {
+        throw new \RuntimeException('the unrestricted search returned no record for qweb host id ' . $hostId . ' - pick another host with --host-id.');
+    }
     $full = $records['full'];
-    $limited = $records['fields'];
-    fwrite(STDOUT, '   full:    ' . fmt_bytes($full['bytes']) . ", saved to {$full['path']}\n");
-    fwrite(STDOUT, '   fields=: ' . fmt_bytes($limited['bytes']) . ", saved to {$limited['path']}\n");
-    fwrite(STDOUT, sprintf("\n   %-26s %14s %14s\n", 'section', 'full', 'fields='));
-    foreach ($full['sections'] + $limited['sections'] as $name => $_) {
+
+    // Smallest variant asking for the full --fields list that came back with
+    // a record, if any. The id,qwebHostId form only checks the syntax - it
+    // isn't what a sync would store, so it never sets the projection.
+    $best = null;
+    foreach ($records as $label => $r) {
+        if (str_starts_with($label, 'fields,') && isset($r['bytes']) && ($best === null || $r['bytes'] < $records[$best]['bytes'])) {
+            $best = $label;
+        }
+    }
+    $restricted = $best !== null && $records[$best]['bytes'] < $full['bytes'] * 0.9;
+
+    fwrite(STDOUT, sprintf("\n   %-26s %14s %14s\n", 'section', 'full', $best ?? 'restricted'));
+    $limitedSections = $best !== null ? $records[$best]['sections'] : [];
+    foreach ($full['sections'] + $limitedSections as $name => $_) {
         $cell = static function (?array $s): string {
             if ($s === null) {
                 return 'absent';
@@ -198,13 +231,15 @@ try {
             [$entries, $bytes] = $s;
             return ($entries !== null ? "{$entries} / " : '') . fmt_bytes($bytes);
         };
-        fwrite(STDOUT, sprintf("   %-26s %14s %14s\n", $name, $cell($full['sections'][$name] ?? null), $cell($limited['sections'][$name] ?? null)));
+        fwrite(STDOUT, sprintf("   %-26s %14s %14s\n", $name, $cell($full['sections'][$name] ?? null), $best !== null ? $cell($limitedSections[$name] ?? null) : '-'));
     }
-    $restricted = $limited['bytes'] < $full['bytes'] * 0.9;
-    fwrite(STDOUT, '   => ?fields= ' . ($restricted ? 'DOES cut the record down.' : 'made little or no difference - Qualys looks to ignore it on this endpoint.') . "\n");
+    fwrite(STDOUT, '   => ' . ($restricted
+        ? "?fields= DOES cut the record down (\"{$best}\" form)."
+        : ($best === null ? 'no ?fields= form returned a record - the restriction isn\'t usable as sent.' : '?fields= made little or no difference - Qualys looks to ignore it.')) . "\n");
+    $limited = $restricted ? $records[$best] : null;
 
     // --- 3. Projection to 10,000 hosts --------------------------------------
-    $perHost = $restricted ? $limited['bytes'] : $full['bytes'];
+    $perHost = $limited !== null ? $limited['bytes'] : $full['bytes'];
     $changedShare = null;
     foreach (['informationGatheredUpdated', 'updated'] as $label) {
         if ($counts[$label] !== null && $total) {

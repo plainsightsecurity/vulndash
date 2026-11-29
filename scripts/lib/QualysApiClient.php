@@ -1399,11 +1399,21 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      * e.g. 'id,agentInfo,software'). Diagnostic-only
      * (scripts/diagnose_hostasset_scaling.php).
      *
+     * $trailingSlash and $encodeFields exist because the first live try
+     * (2026-11-29: no slash, commas sent as %2C) matched 0 hosts while the
+     * same search without ?fields= matched 1, and Qualys's own example
+     * differs on both counts (".../search/am/hostasset/?fields=id,agentInfo...").
+     *
      * @param array<int, array{0: string, 1: string, 2: string}> $criteria [field, operator, value], ANDed
      */
-    public function searchHostAssetsRaw(array $criteria, int $limit, ?string $fields = null): string
+    public function searchHostAssetsRaw(array $criteria, int $limit, ?string $fields = null, bool $trailingSlash = false, bool $encodeFields = true): string
     {
-        $path = '/qps/rest/2.0/search/am/hostasset' . ($fields !== null && $fields !== '' ? '?' . http_build_query(['fields' => $fields]) : '');
+        $path = '/qps/rest/2.0/search/am/hostasset' . ($trailingSlash ? '/' : '');
+        if ($fields !== null && $fields !== '') {
+            // Plain commas are safe unencoded in a query string; the caller
+            // validates $fields to letters, digits, dots, underscores and commas.
+            $path .= '?fields=' . ($encodeFields ? rawurlencode($fields) : $fields);
+        }
         $tmp = $this->postQpsToFile($path, self::qpsSearchBody($criteria, $limit));
         try {
             return (string)file_get_contents($tmp);
