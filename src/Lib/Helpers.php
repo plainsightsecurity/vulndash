@@ -162,9 +162,10 @@ class Helpers
      * Only ever use this on the way out to HTML. Never store, compare, or
      * feed its output back into a query or sync_log cursor.
      *
-     * For the six Qualys-sourced columns that are still stored in UTC
+     * For the Qualys-sourced columns that are still stored in UTC
      * (published_datetime, qualys_last_modified, first_found, last_found,
-     * last_fixed, last_scan_date - see QualysApiClient::toMysqlDatetime(),
+     * last_fixed, last_scan_date, assets.last_boot and
+     * assets.qualys_first_found - see QualysApiClient::toMysqlDatetime(),
      * which deliberately normalises Qualys's own 'Z'-suffixed timestamps
      * with gmdate()), use displayQualysDateTime() instead - using this
      * function on one of those would show the raw UTC value mislabelled
@@ -189,7 +190,7 @@ class Helpers
     }
 
     /**
-     * Same as displayDateTime(), but for the six columns that are still
+     * Same as displayDateTime(), but for the columns that are still
      * stored in UTC because they come straight from Qualys - see the
      * docblock on displayDateTime() for which ones and why. Converts
      * UTC -> Europe/London (DST-aware, via tzdata) before formatting.

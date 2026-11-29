@@ -1908,14 +1908,23 @@ body.chart-fullscreen-open { overflow: hidden; }
 .badge-ce-fail { background: var(--sev-critical); color: #FCECEC; }
 .badge-ce-pass { background: var(--sev-low); color: #E9F5EF; }
 
+/* One full-width panel per row (decision 2026-11-29): side by side, the
+   panel with the most rows set the height and left the others ragged. */
 .detail-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: 1fr;
     gap: 1rem;
     margin-bottom: 1.5rem;
 }
 
 .detail-grid .panel { margin-bottom: 0; }
+
+/* At full width a single label/value column leaves most of the panel
+   empty, so wide screens show two pairs per row. Narrower screens keep the
+   one-pair .kv-list layout below. */
+@media (min-width: 900px) {
+    .detail-grid .kv-list { grid-template-columns: auto 1fr auto 1fr; column-gap: 1.5rem; }
+}
 
 .kv-list {
     margin: 0;

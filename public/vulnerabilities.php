@@ -147,6 +147,9 @@ require __DIR__ . '/../src/views/header.php';
     </div>
     <a class="btn btn-secondary" href="/assets">&larr; Back to assets</a>
 </div>
+<div class="detail-grid">
+    <?php $hostPanel = $assetDetail; require __DIR__ . '/../src/views/host_panel.php'; ?>
+</div>
 <?php else: ?>
 <div class="page-heading">
     <h1>Vulnerabilities</h1>

@@ -189,7 +189,7 @@ require __DIR__ . '/../src/views/header.php';
         <li><strong>CE+ due</strong> counts down the <?= $patchDays ?>-day patch window from when the vendor released the fix, and turns red once overdue.</li>
         <li>Filters set by clicking through from another page (a QID, CVE, category, OS or age band) show as chips above the table. Click the &times; on a chip to remove it.</li>
     </ul>
-    <p>Clicking a hostname on the <a href="#assets">Assets</a> page opens this list for just that asset.</p>
+    <p>Clicking a hostname on the <a href="#assets">Assets</a> page opens this list for just that asset, with a <strong>Host</strong> panel above it: its IP, operating system, last agent report, last boot, when Qualys first saw it, and its serial number and hardware UUID.</p>
 </section>
 
 <!-- ================================================================== -->
@@ -215,6 +215,9 @@ require __DIR__ . '/../src/views/header.php';
                     <dt>IP address</dt><dd class="mono">10.20.4.114</dd>
                     <dt>Operating system</dt><dd>Windows 11 Pro 23H2</dd>
                     <dt>Last agent report</dt><dd class="mono">2026-11-22 06:14</dd>
+                    <dt>Last boot</dt><dd class="mono">2026-11-18 07:52</dd>
+                    <dt>First seen by Qualys</dt><dd class="mono">2026-03-09 11:20</dd>
+                    <dt>Serial number</dt><dd class="mono">5CG1234XYZ</dd>
                 </dl>
             </div>
             <div class="panel">
