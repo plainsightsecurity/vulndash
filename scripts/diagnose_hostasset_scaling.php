@@ -124,13 +124,14 @@ function fmt_bytes(float $n): string
         : ($n >= 1024 ? number_format($n / 1024, 1) . ' KB' : (int)$n . ' B'));
 }
 
-/** Section name => [entries or null, bytes] for one HostAsset. */
+/** Section name => [entries or null, bytes, has content] for one HostAsset. */
 function sections(\SimpleXMLElement $asset): array
 {
     $out = [];
     foreach ($asset->children() as $name => $child) {
         $entries = isset($child->list) ? $child->list->children()->count() : null;
-        $out[$name] = [$entries, strlen((string)$child->asXML())];
+        $hasContent = $entries !== null ? $entries > 0 : ($child->count() > 0 || trim((string)$child) !== '');
+        $out[$name] = [$entries, strlen((string)$child->asXML()), $hasContent];
     }
     return $out;
 }
@@ -210,11 +211,40 @@ try {
     }
     $full = $records['full'];
 
-    // Smallest variant asking for the full --fields list that came back with
-    // a record, if any. The id,qwebHostId form only checks the syntax - it
-    // isn't what a sync would store, so it never sets the projection.
+    // A form only counts if every section --fields asked for came back with
+    // something in it. The first live run with whole-section names
+    // (agentInfo,account,software) returned an empty <agentInfo/> and no
+    // account or software at all - a 112-byte "record" that would have
+    // projected nonsense. A leaf path (agentInfo.agentVersion) counts for its
+    // top-level section (agentInfo).
+    $requestedSections = array_values(array_unique(array_map(
+        static fn(string $f): string => explode('.', $f)[0],
+        array_filter(explode(',', $fields), static fn(string $f): bool => $f !== '')
+    )));
+    $missingFrom = static function (array $r) use ($requestedSections): array {
+        $missing = [];
+        foreach ($requestedSections as $name) {
+            $s = $r['sections'][$name] ?? null;
+            if ($s === null || !$s[2]) {
+                $missing[] = $name;
+            }
+        }
+        return $missing;
+    };
+
+    // Smallest form asking for the full --fields list that came back with
+    // every requested section filled, if any. The id,qwebHostId form only
+    // checks the syntax - it isn't what a sync would store, so it never sets
+    // the projection.
     $best = null;
     foreach ($records as $label => $r) {
+        if (isset($r['bytes']) && str_starts_with($label, 'fields,')) {
+            $missing = $missingFrom($r);
+            if ($missing !== []) {
+                fwrite(STDOUT, "   \"{$label}\" came back without: " . implode(', ', $missing) . " - not counted.\n");
+                continue;
+            }
+        }
         if (str_starts_with($label, 'fields,') && isset($r['bytes']) && ($best === null || $r['bytes'] < $records[$best]['bytes'])) {
             $best = $label;
         }
@@ -235,7 +265,7 @@ try {
     }
     fwrite(STDOUT, '   => ' . ($restricted
         ? "?fields= DOES cut the record down (\"{$best}\" form)."
-        : ($best === null ? 'no ?fields= form returned a record - the restriction isn\'t usable as sent.' : '?fields= made little or no difference - Qualys looks to ignore it.')) . "\n");
+        : ($best === null ? 'no ?fields= form returned every requested section - the restriction isn\'t usable as sent. Try leaf paths, e.g. --fields=id,qwebHostId,agentInfo.agentVersion,software.list.HostAssetSoftware.name' : '?fields= made little or no difference - Qualys looks to ignore it.')) . "\n");
     $limited = $restricted ? $records[$best] : null;
 
     // --- 3. Projection to 10,000 hosts --------------------------------------
