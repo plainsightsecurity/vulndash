@@ -1055,6 +1055,17 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
                 'last_scan_date'  => $lastScanRaw !== null ? $this->toMysqlDatetime($lastScanRaw) : null,
                 'tags'            => $tags,
                 'detections'      => [], // this endpoint never returns detection records at all
+                // Fields only this endpoint carries - Host List Detection
+                // doesn't - kept under their own key so
+                // HostSyncWriter::updateHostListFields() can tell a Host List
+                // payload from a detection one. Names confirmed against a
+                // real agent host (scripts/diagnose_host_raw.php, 2026-11-29).
+                'host_list'       => [
+                    'last_boot'          => isset($host->LAST_BOOT) ? $this->toMysqlDatetime((string)$host->LAST_BOOT) : null,
+                    'qualys_first_found' => isset($host->FIRST_FOUND_DATE) ? $this->toMysqlDatetime((string)$host->FIRST_FOUND_DATE) : null,
+                    'serial_number'      => $this->optionalText($host->SERIAL_NUMBER ?? null, 255),
+                    'hardware_uuid'      => $this->optionalText($host->HARDWARE_UUID ?? null, 64),
+                ],
             ];
 
             unset($host);
@@ -2297,6 +2308,16 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
             'Cloud Agent' => 'AGENT',
         ];
         return $map[$raw] ?? $raw;
+    }
+
+    /** Trimmed text of an optional element, null when absent or empty, capped to the column width. */
+    private function optionalText(?\SimpleXMLElement $el, int $maxLength): ?string
+    {
+        if ($el === null) {
+            return null;
+        }
+        $text = trim((string)$el);
+        return $text !== '' ? mb_substr($text, 0, $maxLength) : null;
     }
 
     /**

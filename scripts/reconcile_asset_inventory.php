@@ -443,15 +443,22 @@ try {
     // zero open detections - see fetchHostList()'s docblock in
     // QualysApiClient.php for the full reasoning (and the honest caveat
     // that this endpoint's field mapping isn't yet confirmed against a
-    // real response). Only processes a host NOT already seen above -
-    // fetchHostDetections()'s data is a strict superset for a host that
-    // does have detections, so there's nothing to gain re-processing one
-    // of those here, only API response bytes to parse for no benefit.
+    // real response). A host already seen above is NOT written again -
+    // its asset row, tags and detections came from fetchHostDetections() -
+    // except for the few fields only this endpoint carries (last boot,
+    // first found, serial, hardware UUID: see
+    // HostSyncWriter::updateHostListFields()), which the detection pull
+    // has no way to supply.
     $zeroDetectionCount = 0;
     $zeroDetectionHostIds = [];
+    $hostListFieldsCount = 0;
     foreach ($client->fetchHostList($pageSize) as $host) {
         $hostId = (int)$host['id'];
         if (isset($qualysHostIds[$hostId])) {
+            if ($confirm) {
+                $writer->updateHostListFields($host);
+                $hostListFieldsCount++;
+            }
             continue;
         }
         $qualysHostIds[$hostId] = true;
@@ -488,7 +495,11 @@ try {
         // once the mass-removal guard has seen the whole picture.
         $zeroDetectionHostIds[] = $hostId;
     }
-    fwrite(STDOUT, "Qualys returned {$zeroDetectionCount} additional host(s) with zero open detections (via the separate Host List endpoint).\n\n");
+    fwrite(STDOUT, "Qualys returned {$zeroDetectionCount} additional host(s) with zero open detections (via the separate Host List endpoint).\n");
+    if ($confirm) {
+        fwrite(STDOUT, "Updated last boot/first found/serial/hardware UUID from the Host List for {$hostListFieldsCount} host(s) already written from the detection pull.\n");
+    }
+    fwrite(STDOUT, "\n");
 
     $tagCountStmt = $pdo->prepare('SELECT COUNT(*) FROM asset_tags WHERE asset_id = :asset_id');
     $detectionCountStmt = $pdo->prepare('SELECT COUNT(*) FROM host_detections WHERE asset_id = :asset_id');

@@ -81,6 +81,16 @@ class HostSyncWriter
                     hostname = VALUES(hostname), ip_address = VALUES(ip_address), dns_name = VALUES(dns_name),
                     os = VALUES(os), tracking_method = VALUES(tracking_method), last_scan_date = VALUES(last_scan_date)
             '),
+            // COALESCE for the same reason as qualys_asset_id above: a field
+            // Qualys left out of one response never wipes a stored value.
+            'assetHostListFields' => $pdo->prepare('
+                UPDATE assets SET
+                    last_boot          = COALESCE(:last_boot, last_boot),
+                    qualys_first_found = COALESCE(:qualys_first_found, qualys_first_found),
+                    serial_number      = COALESCE(:serial_number, serial_number),
+                    hardware_uuid      = COALESCE(:hardware_uuid, hardware_uuid)
+                WHERE qualys_host_id = :qualys_host_id
+            '),
             'assetIdLookup'   => $pdo->prepare('SELECT id FROM assets WHERE qualys_host_id = :qualys_host_id'),
             'assetTagsDelete' => $pdo->prepare('DELETE FROM asset_tags WHERE asset_id = :asset_id'),
             'assetTagInsert'  => $pdo->prepare('INSERT IGNORE INTO asset_tags (asset_id, tag_id) VALUES (:asset_id, :tag_id)'),
@@ -146,6 +156,7 @@ class HostSyncWriter
             'tracking_method' => $host['tracking_method'] ?? null,
             'last_scan_date'  => $host['last_scan_date'] ?? null,
         ]);
+        $this->updateHostListFields($host);
 
         $this->stmts['assetIdLookup']->execute(['qualys_host_id' => $host['id']]);
         $assetId = (int)$this->stmts['assetIdLookup']->fetchColumn();
@@ -158,6 +169,35 @@ class HostSyncWriter
         }
 
         return $assetId;
+    }
+
+    /**
+     * Stores the fields only the plain Host List endpoint carries (last boot,
+     * Qualys's first-found date, serial number, hardware UUID - see
+     * QualysApiClient::parseHostListFile()'s 'host_list' key) on an asset
+     * that already exists. Does nothing for a payload without that key, so a
+     * Host List Detection payload leaves them as they were.
+     *
+     * Public as well as called from upsertAssetAndTags() because
+     * reconcile_asset_inventory.php writes a host with detections from the
+     * detection pull (writeHost()), and only then sees it again in its Host
+     * List pull - this is how that second sighting adds these fields
+     * without re-writing the asset and tags. Because of that, they refresh
+     * when reconcile runs, not on every detection sync (decision 2026-11-29).
+     */
+    public function updateHostListFields(array $host): void
+    {
+        if (!isset($host['host_list']) || !is_array($host['host_list'])) {
+            return;
+        }
+        $fields = $host['host_list'];
+        $this->stmts['assetHostListFields']->execute([
+            'last_boot'          => $fields['last_boot'] ?? null,
+            'qualys_first_found' => $fields['qualys_first_found'] ?? null,
+            'serial_number'      => $fields['serial_number'] ?? null,
+            'hardware_uuid'      => $fields['hardware_uuid'] ?? null,
+            'qualys_host_id'     => $host['id'],
+        ]);
     }
 
     /**
