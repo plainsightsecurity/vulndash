@@ -519,6 +519,6 @@ function scanRequestChip(?array $req, ?string $lastScanDateUtc, ?array $window =
     if ($lastScanTs !== false && $lastScanTs >= $processedTs) {
         return null;
     }
-    return ['label' => 'Scan requested', 'class' => 'badge-accent', 'title' => 'On-demand scan sent to Qualys ' . date('d M H:i', $processedTs) . ' - the agent scans, uploads and Qualys processes the results, then the hourly sync brings them in.'];
+    return ['label' => 'Scan requested', 'class' => 'badge-accent', 'title' => 'On-demand scan sent to Qualys ' . date('d M H:i', $processedTs) . ' - the agent scans, uploads and Qualys processes the results, then the next sync brings them in.'];
 }
 ?>
