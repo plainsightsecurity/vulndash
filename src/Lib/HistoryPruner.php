@@ -35,6 +35,7 @@ final class HistoryPruner
         'sync_log'        => ['retention.sync_log_days',      90,   7],
         'scan_requests'   => ['retention.scan_request_days',  90,   7],
         'vuln_snapshots'  => ['retention.vuln_snapshot_days', 400, 90],
+        'mail_log'        => ['retention.mail_log_days',      30,   7],   // 2026-11-29: email delivery card
     ];
 
     /** Configured retention for a table, raised to its minimum if set lower. */
@@ -85,6 +86,9 @@ final class HistoryPruner
             case 'vuln_snapshots':
                 return ['snapshot_date < ?', [$cutoff->format('Y-m-d')]];
 
+            case 'mail_log':
+                return ['attempted_at < ?', [$dt]];
+
             case 'sync_log':
                 $keep = self::syncLogKeepIds();
                 $where = 'started_at < ?';
@@ -130,6 +134,7 @@ final class HistoryPruner
             'sync_log'       => 'sync_log',
             'scan_requests'  => 'scan_request_queue',
             'vuln_snapshots' => 'asset_vuln_snapshot',
+            'mail_log'       => 'mail_delivery_log',
         ][$table];
     }
 

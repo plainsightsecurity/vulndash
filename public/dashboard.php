@@ -5,7 +5,9 @@ require_once __DIR__ . '/../src/bootstrap.php';
 
 use VulnDash\Lib\Auth;
 use VulnDash\Lib\CePlusDeadline;
+use VulnDash\Lib\ApiHeadroom;
 use VulnDash\Lib\Helpers;
+use VulnDash\Lib\MailDelivery;
 use VulnDash\Lib\ServerHealth;
 use VulnDash\Lib\StaleAgent;
 use VulnDash\Lib\SyncStatusRepository;
@@ -418,6 +420,69 @@ $postureTagSuffix = $viewTagId !== null ? ' in this tag' : '';
     </div>
     <?php endforeach; ?>
     <?php if (!$diskCardShown): ?><?= $diskCardHtml ?><?php endif; ?>
+    <?php
+    // Email delivery (src/Lib/MailDelivery.php): whether Resend is accepting
+    // the app's email. Shown here rather than emailed - email can't report
+    // its own failure.
+    try {
+        $mail = MailDelivery::status();
+    } catch (\PDOException) {
+        $mail = null;   // deployed before its migration
+    }
+    if ($mail !== null):
+        $mailState = ['never' => 'never_run', 'healthy' => 'healthy', 'warning' => 'warning', 'failed' => 'failed'][$mail['state']];
+    ?>
+    <div class="sync-status-card sync-status-<?= $mailState ?>">
+        <div class="sync-status-header">
+            <span class="sync-status-dot"></span>
+            <span class="sync-status-label">Email delivery</span>
+        </div>
+        <div class="sync-status-detail">
+            <?php if ($mail['state'] === 'never'): ?>
+                No email sent yet since this was added.
+            <?php elseif ($mail['state'] === 'failed'): ?>
+                Failing - the last <?= $mail['failing_count'] === 1 ? 'attempt' : number_format($mail['failing_count']) . ' attempts' ?> since <?= Helpers::e(Helpers::relativeTime($mail['failing_since'])) ?> didn't send<?= $mail['last_ok_at'] !== null ? '; last success ' . Helpers::e(Helpers::relativeTime($mail['last_ok_at'])) : '' ?>.
+            <?php else: ?>
+                Last sent <?= Helpers::e(Helpers::relativeTime((string)$mail['last_ok_at'])) ?> - <?= number_format($mail['sent_24h']) ?> sent, <?= number_format($mail['failed_24h']) ?> failed in 24h.
+            <?php endif; ?>
+        </div>
+        <?php if ($mail['last_error'] !== null): ?>
+        <div class="sync-status-note"><?= Helpers::e($mail['last_error']) ?><?= $mail['state'] === 'failed' ? ' Alerts, notifications and password emails are not going out - check the Resend account and resend.api_key.' : '' ?></div>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
+    <?php
+    // Qualys API headroom (src/Lib/ApiHeadroom.php): the endpoint and version
+    // closest to its daily limit, and the host sync's interval.
+    try {
+        $api = ApiHeadroom::summary();
+    } catch (\PDOException) {
+        $api = null;
+    }
+    if ($api !== null):
+        $apiState = $api['state'] === 'never' ? 'never_run' : $api['state'];
+    ?>
+    <div class="sync-status-card sync-status-<?= $apiState ?>">
+        <div class="sync-status-header">
+            <span class="sync-status-dot"></span>
+            <span class="sync-status-label">Qualys API</span>
+        </div>
+        <div class="sync-status-detail">
+            <?php if ($api['state'] === 'never'): ?>
+                No calls with a reported limit in the last 24 hours.
+            <?php else: ?>
+                Tightest: <strong><?= number_format((int)$api['remaining']) ?></strong><?= $api['limit'] !== null ? ' of ' . number_format((int)$api['limit']) : '' ?> left - <?= Helpers::e((string)$api['endpoint']) ?> <span class="mono">/api/<?= Helpers::e((string)$api['version']) ?>/</span>.
+            <?php endif; ?>
+            <?php if ($api['sync_interval'] !== null): ?>
+                Host sync every <?= (int)$api['sync_interval'] ?> min<?= $api['sync_auto'] ? ' (auto)' : '' ?>.
+            <?php endif; ?>
+        </div>
+        <?php if (in_array($api['state'], ['warning', 'failed'], true)): ?>
+        <div class="sync-status-note">Calls free up 24 hours after they were made. The host sync slows itself to fit; anything else that calls Qualys may be refused until then.</div>
+        <?php endif; ?>
+        <div class="sync-status-timestamp"><?php if ($api['reported_at'] !== null): ?>as of <?= Helpers::e(Helpers::relativeTime((string)$api['reported_at'])) ?> · <?php endif; ?><a href="/admin/api_usage">API Usage</a></div>
+    </div>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 

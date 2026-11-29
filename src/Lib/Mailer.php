@@ -246,6 +246,7 @@ final class Mailer
         $apiKey = (string)(Config::get('resend.api_key') ?? '');
         if ($apiKey === '' || $apiKey === 'CHANGEME') {
             error_log("Mailer: resend.api_key is not configured in src/config/config.php - email not sent (subject: \"{$subject}\", to: {$toEmail})");
+            MailDelivery::record(false, 'No Resend API key configured (resend.api_key)');
             return false;
         }
 
@@ -285,14 +286,21 @@ final class Mailer
 
         if ($response === false || $curlErrNo !== 0) {
             error_log("Mailer: cURL error sending to {$toEmail} (subject: \"{$subject}\"): {$curlErr}");
+            MailDelivery::record(false, "Couldn't reach Resend: {$curlErr}");
             return false;
         }
 
         if ($httpCode < 200 || $httpCode >= 300) {
             error_log("Mailer: Resend API returned HTTP {$httpCode} for {$toEmail} (subject: \"{$subject}\"): {$response}");
+            // Resend's own message (JSON "message"), not the raw body, and
+            // never the recipient: the log holds no personal data.
+            $detail = json_decode((string)$response, true);
+            $detail = is_array($detail) && isset($detail['message']) ? (string)$detail['message'] : substr((string)$response, 0, 150);
+            MailDelivery::record(false, "Resend refused it (HTTP {$httpCode}): {$detail}");
             return false;
         }
 
+        MailDelivery::record(true);
         return true;
     }
 }

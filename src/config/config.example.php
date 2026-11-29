@@ -167,6 +167,7 @@ return [
         'sync_log_days'      => 90,   // default 90, minimum 7; latest + last successful run per sync always kept
         'scan_request_days'  => 90,   // default 90, minimum 7; sent/failed requests only
         'vuln_snapshot_days' => 400,  // default 400, minimum 90 (Trends 90-day window)
+        'mail_log_days'      => 30,   // email delivery log behind the dashboard's Email delivery card (min 7)
     ],
 
     'assets' => [
