@@ -1345,6 +1345,37 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
     }
 
     /**
+     * Raw Host Asset search response (POST /qps/rest/2.0/search/am/hostasset)
+     * for specific qweb host ids - the same request shape
+     * resolveAssetViewIdsByHostIds() sends, untouched by any parser.
+     * Diagnostic-only (scripts/diagnose_hostasset_raw.php): the full
+     * HostAsset record carries the agent's inventory (software, open ports,
+     * network interfaces, hardware, agent info), none of which this app
+     * reads, so a real response is needed to see what comes back and how
+     * big it is before anything is built on it.
+     *
+     * @param array<int, int> $hostIds
+     */
+    public function fetchHostAssetRawXmlByHostIds(array $hostIds): string
+    {
+        $hostIds = array_values(array_unique(array_filter(array_map('intval', $hostIds), static fn ($v) => $v > 0)));
+        if ($hostIds === []) {
+            return '';
+        }
+        $body = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<ServiceRequest>'
+            . '<preferences><limitResults>' . count($hostIds) . '</limitResults></preferences>'
+            . '<filters><Criteria field="qwebHostId" operator="IN">' . implode(',', $hostIds) . '</Criteria></filters>'
+            . '</ServiceRequest>';
+        $tmp = $this->postQpsToFile('/qps/rest/2.0/search/am/hostasset', $body);
+        try {
+            return (string)file_get_contents($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    /**
      * Parse a Host Asset search response into a qwebHostId => assetViewId map.
      * Raises on a non-SUCCESS responseCode so a bad request surfaces loudly
      * rather than silently resolving nothing.
