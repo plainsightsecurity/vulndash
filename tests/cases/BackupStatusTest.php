@@ -109,7 +109,7 @@ test('alerts: a failed backup emails after the grace period; overdue names the s
         implode(' | ', $r['problems']));
 });
 
-test('the dashboard shows both cards with their message', function () {
+test('the dashboard shows one backups card with each result', function () {
     seed_estate();
     $f = backup_status_file(['check' => ['status' => 'ok', 'last_run' => ago(2), 'last_success' => ago(2),
         'message' => 'Integrity check passed; backup from 2026-11-28 02:40 restored in 41s - users 15/15 (restored/live).']]);
@@ -120,8 +120,11 @@ test('the dashboard shows both cards with their message', function () {
         putenv('PLAINSIGHT_BACKUP_STATUS');
         @unlink($f);
     }
-    ok(!str_contains($page, 'PHPERR') && str_contains($page, 'Nightly backup (restic)') && str_contains($page, 'Weekly backup check'), 'cards');
-    ok(str_contains($page, 'restored in 41s - users 15/15'), 'message under the card');
+    ok(!str_contains($page, 'PHPERR') && substr_count($page, '<span class="sync-status-label">Backups</span>') === 1, 'one card');
+    ok(str_contains($page, 'Nightly: not run yet') && str_contains($page, 'Weekly check: OK ('), 'each result');
+    // Detail is left to the alert email; the card only says OK or not.
+    ok(!str_contains($page, 'restored in 41s'), 'no message on the card');
+    ok(str_contains($page, 'sync-status-never_run">'), 'card takes the worse state');
 });
 
 test('plainsight-backup-status writes the file the cards read', function () {

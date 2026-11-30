@@ -322,8 +322,8 @@ $postureTagSuffix = $viewTagId !== null ? ' in this tag' : '';
     // Disk space (src/Lib/ServerHealth.php): shown here too, not only by
     // email, so a full disk is visible even if email delivery is the thing
     // that's broken. The fullest disk the app depends on. Buffered so it can
-    // sit after the sync cards and before the backup cards - in the 4-column
-    // grid that puts it top right with both backup cards on the second row.
+    // sit after the sync cards and before the backups card - in the 4-column
+    // grid that starts the second row.
     ob_start();
     $fullestDisk = ServerHealth::filesystems()[0] ?? null;
     if ($fullestDisk !== null):
@@ -342,10 +342,15 @@ $postureTagSuffix = $viewTagId !== null ? ' in this tag' : '';
     <?php endif; ?>
     <?php
     $diskCardHtml = (string)ob_get_clean();
-    $diskCardShown = false;
+    ?>
+    <?php
+    // The nightly backup and weekly check share one card, reduced to whether
+    // each is OK - the detail (messages, spot-check results) still goes out
+    // in the SyncHealthAlerts email, and the grid stays at two rows of four.
+    $backupStatuses = array_values(array_filter($syncStatuses, static fn(array $s): bool => !empty($s['is_backup'])));
+    $syncStatuses = array_values(array_filter($syncStatuses, static fn(array $s): bool => empty($s['is_backup'])));
     ?>
     <?php foreach ($syncStatuses as $sync): ?>
-    <?php if (!empty($sync['is_backup']) && !$diskCardShown): $diskCardShown = true; ?><?= $diskCardHtml ?><?php endif; ?>
     <div class="sync-status-card sync-status-<?= Helpers::e($sync['state']) ?>">
         <div class="sync-status-header">
             <span class="sync-status-dot"></span>
@@ -419,7 +424,31 @@ $postureTagSuffix = $viewTagId !== null ? ' in this tag' : '';
         <?php endif; ?>
     </div>
     <?php endforeach; ?>
-    <?php if (!$diskCardShown): ?><?= $diskCardHtml ?><?php endif; ?>
+    <?= $diskCardHtml ?>
+    <?php if ($backupStatuses !== []):
+        // Card colour is the worse of the two.
+        $backupRank = ['stuck' => 0, 'failed' => 1, 'overdue' => 2, 'warning' => 3, 'running' => 4, 'never_run' => 5, 'healthy' => 6];
+        $backupState = 'healthy';
+        foreach ($backupStatuses as $b) {
+            if (($backupRank[$b['state']] ?? 6) < $backupRank[$backupState]) {
+                $backupState = $b['state'];
+            }
+        }
+        $backupNames = ['backup' => 'Nightly', 'backup_check' => 'Weekly check'];
+        $backupWords = ['healthy' => 'OK', 'warning' => 'OK with warnings', 'running' => 'running now', 'never_run' => 'not run yet', 'overdue' => 'overdue', 'failed' => 'failed', 'stuck' => 'stuck'];
+    ?>
+    <div class="sync-status-card sync-status-<?= Helpers::e($backupState) ?>">
+        <div class="sync-status-header">
+            <span class="sync-status-dot"></span>
+            <span class="sync-status-label">Backups</span>
+        </div>
+        <div class="sync-status-detail">
+            <?php foreach ($backupStatuses as $b): ?>
+            <?= Helpers::e($backupNames[$b['sync_type']] ?? $b['label']) ?>: <?= Helpers::e($backupWords[$b['state']] ?? $b['state']) ?><?php if ($b['last_success_at'] && in_array($b['state'], ['healthy', 'warning', 'overdue'], true)): ?> (<?= Helpers::e(Helpers::relativeTime($b['last_success_at'])) ?>)<?php endif; ?><br>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <?php
     // Email delivery (src/Lib/MailDelivery.php): whether Resend is accepting
     // the app's email. Shown here rather than emailed - email can't report
