@@ -53,15 +53,19 @@ final class AgentInventoryWriter
             // NULL, so the stored value is kept.
             //
             // The hostname is also tried against the first label of the
-            // agent's names: on the live run (2026-11-30) most hosts' FQDNs
-            // matched ("DESKTOP-5J7C5UK") while their dnsHostName didn't, so
-            // the short name has to come from the FQDN.
+            // agent's names, FQDN first. On the live runs (2026-11-30) the
+            // Host Asset record's dnsHostName was lowercase for most hosts -
+            // seemingly overwritten from the VM data once a scan is processed
+            // - while fqdn kept the machine's case ("DESKTOP-5J7C5UK"). An
+            // all-lowercase candidate is passed as NULL (see candidate()): it
+            // can't improve on the VM's name, and matching first it would put
+            // the lowercase back.
             'agent' => $pdo->prepare('
                 UPDATE assets SET
                     hostname               = CASE
+                                                WHEN LOWER(hostname) = LOWER(:fqdn_label) THEN :fqdn_label_cased
                                                 WHEN LOWER(hostname) = LOWER(:dns_hostname) THEN :dns_hostname_cased
                                                 WHEN LOWER(hostname) = LOWER(:dns_hostname_label) THEN :dns_hostname_label_cased
-                                                WHEN LOWER(hostname) = LOWER(:fqdn_label) THEN :fqdn_label_cased
                                                 ELSE hostname
                                              END,
                     dns_name               = CASE WHEN LOWER(dns_name) = LOWER(:fqdn) THEN :fqdn_cased ELSE dns_name END,
@@ -113,17 +117,19 @@ final class AgentInventoryWriter
         try {
             // Each named placeholder may appear only once (emulated prepares
             // are off), hence each name passed twice.
-            $dnsHostnameLabel = self::firstLabel($host['dns_hostname'] ?? null);
-            $fqdnLabel = self::firstLabel($host['fqdn'] ?? null);
+            $dnsHostname = self::candidate($host['dns_hostname'] ?? null);
+            $fqdn = self::candidate($host['fqdn'] ?? null);
+            $dnsHostnameLabel = self::candidate(self::firstLabel($dnsHostname));
+            $fqdnLabel = self::candidate(self::firstLabel($fqdn));
             $this->stmts['agent']->execute([
-                'dns_hostname'             => $host['dns_hostname'] ?? null,
-                'dns_hostname_cased'       => $host['dns_hostname'] ?? null,
+                'dns_hostname'             => $dnsHostname,
+                'dns_hostname_cased'       => $dnsHostname,
                 'dns_hostname_label'       => $dnsHostnameLabel,
                 'dns_hostname_label_cased' => $dnsHostnameLabel,
                 'fqdn_label'               => $fqdnLabel,
                 'fqdn_label_cased'         => $fqdnLabel,
-                'fqdn'                     => $host['fqdn'] ?? null,
-                'fqdn_cased'               => $host['fqdn'] ?? null,
+                'fqdn'                     => $fqdn,
+                'fqdn_cased'               => $fqdn,
                 'agent_version'         => $host['agent_version'] ?? null,
                 'agent_status'          => $host['agent_status'] ?? null,
                 'agent_last_checked_in' => $host['agent_last_checked_in'] ?? null,
@@ -166,6 +172,16 @@ final class AgentInventoryWriter
         }
 
         return $softwareRows !== null ? count($softwareRows) : 0;
+    }
+
+    /**
+     * A name worth correcting case from: NULL when it's all lowercase, as the
+     * VM APIs already give that, and a lowercase match would undo a
+     * correction made from another of the agent's names.
+     */
+    private static function candidate(?string $name): ?string
+    {
+        return $name !== null && mb_strtolower($name) !== $name ? $name : null;
     }
 
     /** "DESKTOP-BFH2TPA" from "DESKTOP-BFH2TPA.Numbermill.local"; NULL for NULL or no label. */

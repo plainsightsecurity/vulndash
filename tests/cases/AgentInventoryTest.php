@@ -198,6 +198,20 @@ test('the agent\'s name corrects the case of the stored hostname and DNS name, a
     eq($names(3), ['DESKTOP-BFH2TPA', 'DESKTOP-BFH2TPA.Numbermill.local'], 'short name from the dnsHostName/FQDN label');
     eq($names(4), ['DESKTOP-5J7C5UK', 'DESKTOP-5J7C5UK'], 'no dnsHostName - short name from the FQDN');
 
+    // Live (2026-11-30): dnsHostName lowercase once the VM data is in,
+    // fqdn in the machine's case. The lowercase one must not win, on a
+    // fresh host or on one already corrected.
+    $pdo->exec("INSERT INTO assets (id, qualys_host_id, hostname, dns_name) VALUES (5, 5005, 'zorinos', 'zorinos'), (6, 5006, 'nm-dc01', 'nm-dc01.numbermill.local')");
+    $lowerDnsHostname = fn() => run_inventory_sync([
+        inv_host(105, 5005, null, null, '7.0.0.69', '<dnsHostName>zorinos</dnsHostName><fqdn>ZorinOS</fqdn>')
+            . inv_host(106, 5006, null, null, '7.0.0.69', '<dnsHostName>nm-dc01.numbermill.local</dnsHostName><fqdn>NM-DC01.Numbermill.local</fqdn>'),
+    ]);
+    $lowerDnsHostname();
+    eq($names(5), ['ZorinOS', 'ZorinOS'], 'fqdn wins over a lowercase dnsHostName');
+    eq($names(6), ['NM-DC01', 'NM-DC01.Numbermill.local'], 'short name from the fqdn label');
+    $lowerDnsHostname();
+    eq($names(5), ['ZorinOS', 'ZorinOS'], 'a second run keeps the corrected case');
+
     // A run without the name fields leaves the stored names alone.
     run_inventory_sync([inv_host(101, 5001, null, null)]);
     eq($names(1), ['zorin-lab', 'zorin-lab'], 'no agent name - unchanged');
