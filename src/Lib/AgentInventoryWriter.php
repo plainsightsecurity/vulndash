@@ -51,9 +51,19 @@ final class AgentInventoryWriter
             // overwriting it would flip the name back and forth between the
             // nightly run and every host sync. A NULL agent name compares as
             // NULL, so the stored value is kept.
+            //
+            // The hostname is also tried against the first label of the
+            // agent's names: on the live run (2026-11-30) most hosts' FQDNs
+            // matched ("DESKTOP-5J7C5UK") while their dnsHostName didn't, so
+            // the short name has to come from the FQDN.
             'agent' => $pdo->prepare('
                 UPDATE assets SET
-                    hostname               = CASE WHEN LOWER(hostname) = LOWER(:dns_hostname) THEN :dns_hostname_cased ELSE hostname END,
+                    hostname               = CASE
+                                                WHEN LOWER(hostname) = LOWER(:dns_hostname) THEN :dns_hostname_cased
+                                                WHEN LOWER(hostname) = LOWER(:dns_hostname_label) THEN :dns_hostname_label_cased
+                                                WHEN LOWER(hostname) = LOWER(:fqdn_label) THEN :fqdn_label_cased
+                                                ELSE hostname
+                                             END,
                     dns_name               = CASE WHEN LOWER(dns_name) = LOWER(:fqdn) THEN :fqdn_cased ELSE dns_name END,
                     agent_version          = COALESCE(:agent_version, agent_version),
                     agent_status           = COALESCE(:agent_status, agent_status),
@@ -102,12 +112,18 @@ final class AgentInventoryWriter
         $this->pdo->beginTransaction();
         try {
             // Each named placeholder may appear only once (emulated prepares
-            // are off), hence the name passed twice.
+            // are off), hence each name passed twice.
+            $dnsHostnameLabel = self::firstLabel($host['dns_hostname'] ?? null);
+            $fqdnLabel = self::firstLabel($host['fqdn'] ?? null);
             $this->stmts['agent']->execute([
-                'dns_hostname'          => $host['dns_hostname'] ?? null,
-                'dns_hostname_cased'    => $host['dns_hostname'] ?? null,
-                'fqdn'                  => $host['fqdn'] ?? null,
-                'fqdn_cased'            => $host['fqdn'] ?? null,
+                'dns_hostname'             => $host['dns_hostname'] ?? null,
+                'dns_hostname_cased'       => $host['dns_hostname'] ?? null,
+                'dns_hostname_label'       => $dnsHostnameLabel,
+                'dns_hostname_label_cased' => $dnsHostnameLabel,
+                'fqdn_label'               => $fqdnLabel,
+                'fqdn_label_cased'         => $fqdnLabel,
+                'fqdn'                     => $host['fqdn'] ?? null,
+                'fqdn_cased'               => $host['fqdn'] ?? null,
                 'agent_version'         => $host['agent_version'] ?? null,
                 'agent_status'          => $host['agent_status'] ?? null,
                 'agent_last_checked_in' => $host['agent_last_checked_in'] ?? null,
@@ -150,6 +166,17 @@ final class AgentInventoryWriter
         }
 
         return $softwareRows !== null ? count($softwareRows) : 0;
+    }
+
+    /** "DESKTOP-BFH2TPA" from "DESKTOP-BFH2TPA.Numbermill.local"; NULL for NULL or no label. */
+    private static function firstLabel(?string $name): ?string
+    {
+        if ($name === null) {
+            return null;
+        }
+        $label = strstr($name, '.', true);
+        $label = $label === false ? $name : $label;
+        return $label !== '' ? $label : null;
     }
 
     /**

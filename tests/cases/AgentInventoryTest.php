@@ -188,6 +188,16 @@ test('the agent\'s name corrects the case of the stored hostname and DNS name, a
     $hostSync('zorin-lab');
     eq($names(1), ['zorin-lab', 'zorin-lab'], 'renamed - replaced');
 
+    // The short hostname takes its case from the first label of the FQDN
+    // when dnsHostName doesn't match (live: empty, or the full name).
+    $pdo->exec("INSERT INTO assets (id, qualys_host_id, hostname, dns_name) VALUES (3, 5003, 'desktop-bfh2tpa', 'desktop-bfh2tpa.numbermill.local'), (4, 5004, 'desktop-5j7c5uk', 'desktop-5j7c5uk')");
+    run_inventory_sync([
+        inv_host(103, 5003, null, null, '7.0.0.69', '<dnsHostName>DESKTOP-BFH2TPA.Numbermill.local</dnsHostName><fqdn>DESKTOP-BFH2TPA.Numbermill.local</fqdn>')
+            . inv_host(104, 5004, null, null, '7.0.0.69', '<fqdn>DESKTOP-5J7C5UK</fqdn>'),
+    ]);
+    eq($names(3), ['DESKTOP-BFH2TPA', 'DESKTOP-BFH2TPA.Numbermill.local'], 'short name from the dnsHostName/FQDN label');
+    eq($names(4), ['DESKTOP-5J7C5UK', 'DESKTOP-5J7C5UK'], 'no dnsHostName - short name from the FQDN');
+
     // A run without the name fields leaves the stored names alone.
     run_inventory_sync([inv_host(101, 5001, null, null)]);
     eq($names(1), ['zorin-lab', 'zorin-lab'], 'no agent name - unchanged');
