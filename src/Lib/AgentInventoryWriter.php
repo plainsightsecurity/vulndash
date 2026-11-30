@@ -43,8 +43,18 @@ final class AgentInventoryWriter
             'assetId' => $pdo->prepare('SELECT id FROM assets WHERE qualys_host_id = :qualys_host_id'),
             // COALESCE so a missing agentInfo value never wipes a stored one,
             // the same rule HostSyncWriter applies to Qualys-sourced fields.
+            //
+            // hostname/dns_name take the agent's name only when it differs
+            // from the stored one by case alone: the VM APIs lowercase DNS
+            // names, and that's all this corrects. A name that differs
+            // otherwise is left to the host syncs, which own these columns -
+            // overwriting it would flip the name back and forth between the
+            // nightly run and every host sync. A NULL agent name compares as
+            // NULL, so the stored value is kept.
             'agent' => $pdo->prepare('
                 UPDATE assets SET
+                    hostname               = CASE WHEN LOWER(hostname) = LOWER(:dns_hostname) THEN :dns_hostname_cased ELSE hostname END,
+                    dns_name               = CASE WHEN LOWER(dns_name) = LOWER(:fqdn) THEN :fqdn_cased ELSE dns_name END,
                     agent_version          = COALESCE(:agent_version, agent_version),
                     agent_status           = COALESCE(:agent_status, agent_status),
                     agent_last_checked_in  = COALESCE(:agent_last_checked_in, agent_last_checked_in),
@@ -91,7 +101,13 @@ final class AgentInventoryWriter
 
         $this->pdo->beginTransaction();
         try {
+            // Each named placeholder may appear only once (emulated prepares
+            // are off), hence the name passed twice.
             $this->stmts['agent']->execute([
+                'dns_hostname'          => $host['dns_hostname'] ?? null,
+                'dns_hostname_cased'    => $host['dns_hostname'] ?? null,
+                'fqdn'                  => $host['fqdn'] ?? null,
+                'fqdn_cased'            => $host['fqdn'] ?? null,
                 'agent_version'         => $host['agent_version'] ?? null,
                 'agent_status'          => $host['agent_status'] ?? null,
                 'agent_last_checked_in' => $host['agent_last_checked_in'] ?? null,

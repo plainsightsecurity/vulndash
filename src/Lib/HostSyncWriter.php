@@ -73,12 +73,20 @@ class HostSyncWriter
             // AssetView id (qualys.show_asset_id off, or Qualys omitted it)
             // never wipes one already stored - by this sync or by
             // scripts/resolve_asset_ids.php / the queue workers' lookup.
+            //
+            // hostname and dns_name keep the stored value when Qualys's
+            // differs only by case: the VM APIs lowercase DNS names, and the
+            // agent inventory sync puts back the agent's own case
+            // (AgentInventoryWriter) - which this would otherwise undo on
+            // every run. Any other change, NULL included, is taken as sent.
             'assetUpsert' => $pdo->prepare('
                 INSERT INTO assets (qualys_host_id, qualys_asset_id, hostname, ip_address, dns_name, os, tracking_method, last_scan_date)
                 VALUES (:qualys_host_id, :qualys_asset_id, :hostname, :ip_address, :dns_name, :os, :tracking_method, :last_scan_date)
                 ON DUPLICATE KEY UPDATE
                     qualys_asset_id = COALESCE(VALUES(qualys_asset_id), qualys_asset_id),
-                    hostname = VALUES(hostname), ip_address = VALUES(ip_address), dns_name = VALUES(dns_name),
+                    hostname = IF(LOWER(hostname) <=> LOWER(VALUES(hostname)), hostname, VALUES(hostname)),
+                    ip_address = VALUES(ip_address),
+                    dns_name = IF(LOWER(dns_name) <=> LOWER(VALUES(dns_name)), dns_name, VALUES(dns_name)),
                     os = VALUES(os), tracking_method = VALUES(tracking_method), last_scan_date = VALUES(last_scan_date)
             '),
             // COALESCE for the same reason as qualys_asset_id above: a field

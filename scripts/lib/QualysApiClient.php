@@ -1369,10 +1369,15 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      * commas (encoded as %2C the search matches no hosts at all). Both
      * confirmed against the live API with a one-off diagnostic (2026-11-29,
      * since removed), which cut one host's record from 96 KB to 32 KB.
+     *
+     * dnsHostName and fqdn (2026-11-30) are there for their case only: the
+     * VM host APIs the host syncs read return DNS names lowercased
+     * ("zorinos"), where the agent reports the machine's own ("ZorinOS").
      */
     private const INVENTORY_FIELDS = 'id,qwebHostId,agentInfo.agentVersion,agentInfo.status,agentInfo.lastCheckedIn,'
         . 'account.list.HostAssetAccount.username,'
-        . 'software.list.HostAssetSoftware.name,software.list.HostAssetSoftware.version';
+        . 'software.list.HostAssetSoftware.name,software.list.HostAssetSoftware.version,'
+        . 'dnsHostName,fqdn';
 
     /**
      * Every host carrying $scopeTag with its agent details, local accounts
@@ -1390,6 +1395,7 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      *
      * Yields one row per host:
      *   qweb_host_id, agent_version, agent_status, agent_last_checked_in (UTC),
+     *   dns_hostname, fqdn: the agent's names, case as reported (or NULL)
      *   software: list of ['name' => string, 'version' => string], or NULL
      *             when the response has no software section at all
      *   accounts: list of usernames, or NULL likewise
@@ -1528,6 +1534,8 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
             'agent_version'         => $this->optionalText($agent->agentVersion ?? null, 64),
             'agent_status'          => $this->optionalText($agent->status ?? null, 64),
             'agent_last_checked_in' => $checkedIn,
+            'dns_hostname'          => $this->optionalText($host->dnsHostName ?? null, 255),
+            'fqdn'                  => $this->optionalText($host->fqdn ?? null, 255),
             'software'              => $software,
             'accounts'              => $accounts,
         ];

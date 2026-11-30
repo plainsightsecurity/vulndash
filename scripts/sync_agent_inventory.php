@@ -22,6 +22,10 @@ declare(strict_types=1);
  * can't be shown to move on every software change, so filtering would save
  * at most half the calls and risk missing changes.
  *
+ * Also puts back the case of each host's name and DNS name as the agent
+ * reports it ("ZorinOS"), which the VM APIs the host syncs read lowercase
+ * (2026-11-30) - case only; see AgentInventoryWriter.
+ *
  * Only hosts this app already stores (assets.qualys_host_id) are written; a
  * host Qualys has that the host syncs haven't picked up yet is counted and
  * skipped. A host Qualys doesn't return keeps its previous inventory, with

@@ -7,6 +7,8 @@ declare(strict_types=1);
 // built-in server) that serves pages from files the test writes.
 
 use VulnDash\Lib\Database;
+use VulnDash\Lib\HostSyncWriter;
+use VulnDash\Lib\TagScopeClassifier;
 
 /**
  * Runs the sync once. $pages are the HostAsset XML strings for each page, in
@@ -64,9 +66,9 @@ PHP);
     return [$exit, $output, $requests];
 }
 
-function inv_host(int $assetId, int $qwebId, ?array $software, ?array $accounts, string $version = '7.0.0.69'): string
+function inv_host(int $assetId, int $qwebId, ?array $software, ?array $accounts, string $version = '7.0.0.69', string $names = ''): string
 {
-    $xml = "<HostAsset><id>{$assetId}</id><qwebHostId>{$qwebId}</qwebHostId>"
+    $xml = "<HostAsset><id>{$assetId}</id><qwebHostId>{$qwebId}</qwebHostId>{$names}"
         . "<agentInfo><agentVersion>{$version}</agentVersion><status>STATUS_ACTIVE</status><lastCheckedIn>2026-11-29T19:07:24Z</lastCheckedIn></agentInfo>";
     if ($accounts !== null) {
         $xml .= '<account><list>' . implode('', array_map(static fn($u) => "<HostAssetAccount><username>{$u}</username></HostAssetAccount>", $accounts)) . '</list></account>';
@@ -158,4 +160,35 @@ test('--dry-run fetches but writes nothing', function () {
     eq(software_of(1), []);
     eq((int)Database::getConnection()->query("SELECT COUNT(*) FROM sync_log WHERE sync_type = 'agent_inventory'")->fetchColumn(), 0, 'no sync_log row');
     ok(str_contains($out, 'Dry run - nothing written'), 'says so');
+});
+
+test('the agent\'s name corrects the case of the stored hostname and DNS name, and the host syncs keep it', function () {
+    $pdo = Database::getConnection();
+    // As the VM APIs leave them: lowercased. Host 2's agent reports a different name altogether.
+    $pdo->exec("INSERT INTO assets (id, qualys_host_id, hostname, dns_name) VALUES (1, 5001, 'zorinos', 'zorinos'), (2, 5002, 'linux-01', NULL)");
+    [$exit, $out, $requests] = run_inventory_sync([
+        inv_host(101, 5001, null, null, '7.0.0.69', '<dnsHostName>ZorinOS</dnsHostName><fqdn>ZorinOS</fqdn>')
+            . inv_host(102, 5002, null, null, '7.0.0.69', '<dnsHostName>DESKTOP-7Q2</dnsHostName><fqdn>DESKTOP-7Q2.corp.local</fqdn>'),
+    ]);
+    eq($exit, 0, $out);
+    ok(str_contains($requests[0], ',dnsHostName,fqdn '), 'names requested: ' . $requests[0]);
+    $names = fn(int $id) => $pdo->query("SELECT hostname, dns_name FROM assets WHERE id = {$id}")->fetch(\PDO::FETCH_NUM);
+    eq($names(1), ['ZorinOS', 'ZorinOS'], 'case corrected');
+    eq($names(2), ['linux-01', null], 'a different name is not the agent sync\'s to change');
+
+    // A host sync bringing the lowercase name again keeps the corrected case...
+    $writer = new HostSyncWriter($pdo, new TagScopeClassifier($pdo, fn(array $ids): array => []));
+    $hostSync = fn(?string $name) => $writer->upsertAssetAndTags([
+        'id' => 5001, 'asset_id' => null, 'hostname' => $name, 'ip' => '10.0.2.15', 'dns' => $name,
+        'os' => 'Ubuntu Linux 24.04.5', 'tracking_method' => 'Cloud Agent', 'last_scan_date' => null, 'tags' => [], 'detections' => [],
+    ]);
+    $hostSync('zorinos');
+    eq($names(1), ['ZorinOS', 'ZorinOS'], 'same name in lowercase - kept');
+    // ...but a renamed host takes the new name.
+    $hostSync('zorin-lab');
+    eq($names(1), ['zorin-lab', 'zorin-lab'], 'renamed - replaced');
+
+    // A run without the name fields leaves the stored names alone.
+    run_inventory_sync([inv_host(101, 5001, null, null)]);
+    eq($names(1), ['zorin-lab', 'zorin-lab'], 'no agent name - unchanged');
 });
