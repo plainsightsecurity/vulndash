@@ -7,6 +7,7 @@ use VulnDash\Lib\ApiBudget;
 use VulnDash\Lib\ApiCallLogRepository;
 use VulnDash\Lib\Auth;
 use VulnDash\Lib\Helpers;
+use VulnDash\Lib\PageTiming;
 use VulnDash\Lib\ServerHealth;
 
 Auth::requireAdmin();
@@ -250,11 +251,27 @@ require __DIR__ . '/../../src/views/header.php';
 $filesystems = ServerHealth::filesystems();
 $dbSize = ServerHealth::databaseSize();
 $diskWarn = ServerHealth::warnPercent();
+
+// Performance (2026-12-02): the signs the server needs a bigger plan -
+// memory, load, sync durations and page times. Thresholds match the advice
+// in the note under the tables.
+$perf = ServerHealth::memoryAndLoad();
+$syncs = ServerHealth::syncDurations(7);
+$pages = PageTiming::slowest(7, 8);
+$syncLabels = [
+    'host_detections' => 'Host detections',
+    'knowledge_base'  => 'Knowledge base',
+    'agent_inventory' => 'Agent inventory',
+    'exploit_intel'   => 'KEV / EPSS',
+    'notifications'   => 'Notifications',
+];
+$hostSyncWarnSecs = 600;
+$ms = static fn (int $v): string => $v >= 1000 ? number_format($v / 1000, 1) . 's' : $v . ' ms';
 ?>
 <div class="chart-panel" id="server">
     <div class="chart-panel-header">
         <h2>Server</h2>
-        <span class="chart-panel-hint">Disk space and database size - admins are emailed when a disk reaches <?= $diskWarn ?>% full</span>
+        <span class="chart-panel-hint">Disk space, database size and performance - admins are emailed when a disk reaches <?= $diskWarn ?>% full</span>
     </div>
     <div class="table-wrap">
         <table class="vuln-table admin-table">
@@ -290,6 +307,67 @@ $diskWarn = ServerHealth::warnPercent();
             </tbody>
         </table>
     </div>
+
+    <h3 class="server-subhead">Performance</h3>
+    <?php if ($perf !== null): ?>
+    <p class="server-perf-line">
+        Memory: <strong><?= Helpers::e(ServerHealth::bytes($perf['mem_available'])) ?></strong> available of <?= Helpers::e(ServerHealth::bytes($perf['mem_total'])) ?>
+        <?php if ($perf['mem_available'] < ServerHealth::LOW_MEMORY_BYTES): ?><span class="badge badge-danger">Low</span><?php endif; ?>
+        &middot; Swap: <?= $perf['swap_total'] > 0 ? Helpers::e(ServerHealth::bytes($perf['swap_used'])) . ' used of ' . Helpers::e(ServerHealth::bytes($perf['swap_total'])) : 'none' ?>
+        &middot; Load (1 / 5 / 15 min): <span class="mono"><?= Helpers::e(implode(' / ', array_map(static fn ($l) => number_format($l, 2), $perf['load']))) ?></span>
+        on <?= $perf['cpus'] ?> CPU<?= $perf['cpus'] === 1 ? '' : 's' ?>
+        <?php if ($perf['load_per_cpu'] > 1): ?><span class="badge badge-danger">Busy</span><?php endif; ?>
+    </p>
+    <?php endif; ?>
+
+    <p style="margin: 0.75rem 0 0.5rem;">How long the syncs take - last 7 days, against the 7 days before:</p>
+    <div class="table-wrap">
+        <table class="vuln-table admin-table">
+            <thead><tr><th>Sync</th><th class="col-num">Runs</th><th class="col-num">Typical</th><th class="col-num">Longest</th><th class="col-num">Last run</th><th class="col-num">Typical, week before</th></tr></thead>
+            <tbody>
+                <?php if ($syncs === []): ?>
+                <tr class="empty-row"><td colspan="6">No completed syncs in the last two weeks.</td></tr>
+                <?php else: foreach ($syncs as $sy):
+                    $slower = $sy['typical'] !== null && $sy['typical_before'] !== null
+                        && $sy['typical'] >= 60 && $sy['typical'] > 1.5 * $sy['typical_before'];
+                    $tooLong = $sy['type'] === 'host_detections' && $sy['typical'] !== null && $sy['typical'] >= $hostSyncWarnSecs;
+                ?>
+                <tr>
+                    <td><?= Helpers::e($syncLabels[$sy['type']] ?? $sy['type']) ?></td>
+                    <td class="col-num mono"><?= number_format($sy['runs']) ?></td>
+                    <td class="col-num mono"><?= Helpers::e(ServerHealth::duration($sy['typical'])) ?>
+                        <?php if ($tooLong): ?><span class="badge badge-danger">Slow</span><?php elseif ($slower): ?><span class="badge badge-neutral">Slower</span><?php endif; ?></td>
+                    <td class="col-num mono"><?= Helpers::e(ServerHealth::duration($sy['longest'])) ?></td>
+                    <td class="col-num mono"><?= Helpers::e(ServerHealth::duration($sy['last'])) ?></td>
+                    <td class="col-num mono"><?= Helpers::e(ServerHealth::duration($sy['typical_before'])) ?></td>
+                </tr>
+                <?php endforeach; endif; ?>
+            </tbody>
+        </table>
+    </div>
+
+    <p style="margin: 1rem 0 0.5rem;">Slowest pages - last 7 days, time for the server to build each page:</p>
+    <div class="table-wrap">
+        <table class="vuln-table admin-table">
+            <thead><tr><th>Page</th><th class="col-num">Requests</th><th class="col-num">Average</th><th class="col-num">Slowest</th><th class="col-num">Over <?= PageTiming::SLOW_MS / 1000 ?>s</th></tr></thead>
+            <tbody>
+                <?php if ($pages === []): ?>
+                <tr class="empty-row"><td colspan="5">No page timings recorded yet - they start with the next page load.</td></tr>
+                <?php else: foreach ($pages as $pg): ?>
+                <tr>
+                    <td class="mono"><?= Helpers::e($pg['page']) ?></td>
+                    <td class="col-num mono"><?= number_format($pg['requests']) ?></td>
+                    <td class="col-num mono"><?= Helpers::e($ms($pg['avg_ms'])) ?>
+                        <?php if ($pg['avg_ms'] >= PageTiming::SLOW_MS): ?><span class="badge badge-danger">Slow</span><?php endif; ?></td>
+                    <td class="col-num mono"><?= Helpers::e($ms($pg['max_ms'])) ?></td>
+                    <td class="col-num mono"><?= number_format($pg['slow']) ?></td>
+                </tr>
+                <?php endforeach; endif; ?>
+            </tbody>
+        </table>
+    </div>
+
+    <p class="report-note">Signs the server needs a bigger plan, if they persist rather than appear once: under 300 MB of memory available, a 15-minute load above 1 per CPU, pages averaging over 2 seconds, or the host detection sync typically taking more than 10 minutes. The next step up is the 4 GB plan - afterwards raise innodb_buffer_pool_size in /etc/mysql/mysql.conf.d/zz-lowmem.cnf so MySQL uses the extra memory.</p>
 </div>
 
 <?php require __DIR__ . '/../../src/views/footer.php'; ?>

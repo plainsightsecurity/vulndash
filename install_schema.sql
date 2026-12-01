@@ -388,6 +388,19 @@ CREATE TABLE `organisations` (
   UNIQUE KEY `uq_organisations_name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `page_timing`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `page_timing` (
+  `day` date NOT NULL,
+  `page` varchar(100) NOT NULL,
+  `requests` int unsigned NOT NULL DEFAULT '0',
+  `total_ms` bigint unsigned NOT NULL DEFAULT '0',
+  `max_ms` int unsigned NOT NULL DEFAULT '0',
+  `slow` int unsigned NOT NULL DEFAULT '0',
+  PRIMARY KEY (`day`,`page`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `password_reset_requests`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;

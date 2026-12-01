@@ -67,6 +67,9 @@ if (PHP_SAPI === 'cli' && function_exists('posix_geteuid') && posix_geteuid() ==
 
 // CLI scripts (cron jobs, account creation) don't need session handling.
 if (PHP_SAPI !== 'cli') {
+    // Record how long this request takes (admin API Usage page > Server).
+    \VulnDash\Lib\PageTiming::start();
+
     ini_set('session.use_strict_mode', '1');
     // Own session directory + garbage collection, so Ubuntu's sessionclean
     // cron no longer signs users out after 24-54 minutes idle - see
