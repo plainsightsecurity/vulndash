@@ -650,6 +650,9 @@ in `config/backup/`:
   ZeroTier path, and wait for its SSH port, for up to 3 minutes
   (`BACKUP_WAIT_SECONDS`). Instant when the link is up; past the limit the
   run fails with "Couldn't reach the backup server ...".
+- **Restoring:** step-by-step commands - one file, a folder, one database
+  (into a scratch copy first), or a full rebuild - are in
+  [`docs/RESTORE.md`](docs/RESTORE.md).
 - `plainsight-backup-status` - both scripts record each run's result in
   `/var/lib/plainsight-backup/status.json` (readable by www-data, no
   credentials). The dashboard's status panel shows a **Nightly backup** and
