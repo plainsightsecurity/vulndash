@@ -341,7 +341,7 @@
         return;
     }
 
-    var DEBOUNCE_MS = 400;
+    var DEBOUNCE_MS = 700;
     var FOCUS_FLAG = 'vulndash-refocus-search';
 
     try {
