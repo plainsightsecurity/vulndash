@@ -1344,6 +1344,30 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
         return $map;
     }
 
+    /**
+     * Raw, unfiltered Host Asset search response (no ?fields=, so every
+     * section Qualys has) for specific qweb host ids - for
+     * scripts/diagnose_hostasset_fields.php. One QPS call. Diagnostic-only:
+     * a full record carries open ports and a copy of the detections, about
+     * three times what the inventory sync asks for.
+     *
+     * @param array<int, int> $hostIds
+     */
+    public function fetchHostAssetsRawXmlByIds(array $hostIds): string
+    {
+        $hostIds = array_values(array_unique(array_filter(array_map('intval', $hostIds), static fn ($v) => $v > 0)));
+        if ($hostIds === []) {
+            return '';
+        }
+        $tmp = $this->postQpsToFile('/qps/rest/2.0/search/am/hostasset',
+            self::qpsSearchBody([['qwebHostId', 'IN', implode(',', $hostIds)]], count($hostIds)));
+        try {
+            return (string)file_get_contents($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
     /** @param array<int, array{0: string, 1: string, 2: string}> $criteria */
     private static function qpsSearchBody(array $criteria, ?int $limit = null): string
     {
