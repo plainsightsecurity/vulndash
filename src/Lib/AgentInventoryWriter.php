@@ -72,6 +72,13 @@ final class AgentInventoryWriter
                     agent_version          = COALESCE(:agent_version, agent_version),
                     agent_status           = COALESCE(:agent_status, agent_status),
                     agent_last_checked_in  = COALESCE(:agent_last_checked_in, agent_last_checked_in),
+                    last_logged_on_user    = COALESCE(:last_logged_on_user, last_logged_on_user),
+                    manufacturer           = COALESCE(:manufacturer, manufacturer),
+                    model                  = COALESCE(:model, model),
+                    cpu_name               = COALESCE(:cpu_name, cpu_name),
+                    cpu_count              = COALESCE(:cpu_count, cpu_count),
+                    total_memory_mb        = COALESCE(:total_memory_mb, total_memory_mb),
+                    bios_description       = COALESCE(:bios_description, bios_description),
                     inventory_refreshed_at = :refreshed_at
                 WHERE id = :asset_id
             '),
@@ -133,6 +140,13 @@ final class AgentInventoryWriter
                 'agent_version'         => $host['agent_version'] ?? null,
                 'agent_status'          => $host['agent_status'] ?? null,
                 'agent_last_checked_in' => $host['agent_last_checked_in'] ?? null,
+                'last_logged_on_user'   => $host['last_logged_on_user'] ?? null,
+                'manufacturer'          => $host['manufacturer'] ?? null,
+                'model'                 => $host['model'] ?? null,
+                'cpu_name'              => $host['cpu_name'] ?? null,
+                'cpu_count'             => $host['cpu_count'] ?? null,
+                'total_memory_mb'       => $host['total_memory_mb'] ?? null,
+                'bios_description'      => $host['bios_description'] ?? null,
                 'refreshed_at'          => date('Y-m-d H:i:s'),
                 'asset_id'              => $assetId,
             ]);

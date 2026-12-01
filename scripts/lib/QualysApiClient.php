@@ -1397,11 +1397,16 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      * dnsHostName and fqdn (2026-11-30) are there for their case only: the
      * VM host APIs the host syncs read return DNS names lowercased
      * ("zorinos"), where the agent reports the machine's own ("ZorinOS").
+     *
+     * The hardware fields and lastLoggedOnUser (2026-12-01) were confirmed
+     * populated on Windows, macOS and Linux agents with
+     * scripts/diagnose_hostasset_fields.php; a few hundred bytes a host.
      */
     private const INVENTORY_FIELDS = 'id,qwebHostId,agentInfo.agentVersion,agentInfo.status,agentInfo.lastCheckedIn,'
         . 'account.list.HostAssetAccount.username,'
         . 'software.list.HostAssetSoftware.name,software.list.HostAssetSoftware.version,'
-        . 'dnsHostName,fqdn';
+        . 'dnsHostName,fqdn,'
+        . 'lastLoggedOnUser,manufacturer,model,totalMemory,biosDescription,processor.list.HostAssetProcessor.name';
 
     /**
      * Every host carrying $scopeTag with its agent details, local accounts
@@ -1420,6 +1425,8 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      * Yields one row per host:
      *   qweb_host_id, agent_version, agent_status, agent_last_checked_in (UTC),
      *   dns_hostname, fqdn: the agent's names, case as reported (or NULL)
+     *   last_logged_on_user, manufacturer, model, bios_description,
+     *   total_memory_mb, cpu_name, cpu_count: each NULL when not reported
      *   software: list of ['name' => string, 'version' => string], or NULL
      *             when the response has no software section at all
      *   accounts: list of usernames, or NULL likewise
@@ -1553,8 +1560,36 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
             }
         }
 
+        // Qualys lists one <HostAssetProcessor> per logical processor, so
+        // the count is the thread count and the name repeats; the most
+        // common name is kept in case a host ever mixes them.
+        $cpuName = null;
+        $cpuCount = null;
+        if (isset($host->processor)) {
+            $names = [];
+            foreach ($host->processor->list->HostAssetProcessor ?? [] as $cpu) {
+                $name = trim((string)$cpu->name);
+                if ($name !== '') {
+                    $names[$name] = ($names[$name] ?? 0) + 1;
+                }
+            }
+            if ($names !== []) {
+                arsort($names);
+                $cpuName = mb_substr((string)array_key_first($names), 0, 255);
+                $cpuCount = min(65535, array_sum($names));
+            }
+        }
+        $memory = isset($host->totalMemory) ? trim((string)$host->totalMemory) : '';
+
         return [
             'qweb_host_id'          => (int)$host->qwebHostId,
+            'last_logged_on_user'   => $this->optionalText($host->lastLoggedOnUser ?? null, 255),
+            'manufacturer'          => $this->optionalText($host->manufacturer ?? null, 255),
+            'model'                 => $this->optionalText($host->model ?? null, 255),
+            'bios_description'      => $this->optionalText($host->biosDescription ?? null, 255),
+            'total_memory_mb'       => ctype_digit($memory) && (int)$memory > 0 ? min(4294967295, (int)$memory) : null,
+            'cpu_name'              => $cpuName,
+            'cpu_count'             => $cpuCount,
             'agent_version'         => $this->optionalText($agent->agentVersion ?? null, 64),
             'agent_status'          => $this->optionalText($agent->status ?? null, 64),
             'agent_last_checked_in' => $checkedIn,

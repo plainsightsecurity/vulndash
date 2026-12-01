@@ -57,6 +57,28 @@ require __DIR__ . '/asset_heading.php';
             <dt>Last agent report</dt><dd class="mono"><?= Helpers::e(Helpers::displayQualysDateTime($assetDetail['last_scan_date'] ?? null)) ?></dd>
         </dl>
     </div>
+    <div class="panel">
+        <h2>Machine</h2>
+        <?php
+        // Qualys lists one processor entry per logical processor, so the
+        // count is threads, not physical cores - hence "logical".
+        $cpuText = ($assetDetail['cpu_name'] ?? null) ?: '—';
+        if (($assetDetail['cpu_name'] ?? null) && (int)($assetDetail['cpu_count'] ?? 0) > 0) {
+            $cpuText .= ' (' . (int)$assetDetail['cpu_count'] . ' logical)';
+        }
+        // Qualys reports MB; shown in GB to one decimal, as an OS would.
+        $memoryMb = (int)($assetDetail['total_memory_mb'] ?? 0);
+        $memoryText = $memoryMb > 0 ? number_format($memoryMb / 1024, 1) . ' GB' : '—';
+        ?>
+        <dl class="kv-list">
+            <dt title="The last user to log on, as the agent reports it">Last logged-on user</dt><dd class="mono"><?= Helpers::e(($assetDetail['last_logged_on_user'] ?? null) ?: '—') ?></dd>
+            <dt>Manufacturer</dt><dd><?= Helpers::e(($assetDetail['manufacturer'] ?? null) ?: '—') ?></dd>
+            <dt>Model</dt><dd><?= Helpers::e(($assetDetail['model'] ?? null) ?: '—') ?></dd>
+            <dt>Processor</dt><dd><?= Helpers::e($cpuText) ?></dd>
+            <dt>Memory</dt><dd><?= Helpers::e($memoryText) ?></dd>
+            <dt>BIOS</dt><dd><?= Helpers::e(($assetDetail['bios_description'] ?? null) ?: '—') ?></dd>
+        </dl>
+    </div>
 </div>
 
 <?php elseif ($assetTab === 'software'): ?>

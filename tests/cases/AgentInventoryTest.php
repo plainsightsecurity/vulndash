@@ -171,7 +171,7 @@ test('the agent\'s name corrects the case of the stored hostname and DNS name, a
             . inv_host(102, 5002, null, null, '7.0.0.69', '<dnsHostName>DESKTOP-7Q2</dnsHostName><fqdn>DESKTOP-7Q2.corp.local</fqdn>'),
     ]);
     eq($exit, 0, $out);
-    ok(str_contains($requests[0], ',dnsHostName,fqdn '), 'names requested: ' . $requests[0]);
+    ok(str_contains($requests[0], ',dnsHostName,fqdn,'), 'names requested: ' . $requests[0]);
     $names = fn(int $id) => $pdo->query("SELECT hostname, dns_name FROM assets WHERE id = {$id}")->fetch(\PDO::FETCH_NUM);
     eq($names(1), ['ZorinOS', 'ZorinOS'], 'case corrected');
     eq($names(2), ['linux-01', null], 'a different name is not the agent sync\'s to change');
@@ -215,4 +215,20 @@ test('the agent\'s name corrects the case of the stored hostname and DNS name, a
     // A run without the name fields leaves the stored names alone.
     run_inventory_sync([inv_host(101, 5001, null, null)]);
     eq($names(1), ['zorin-lab', 'zorin-lab'], 'no agent name - unchanged');
+});
+
+test('stores the logged-on user and hardware fields, and a run without them keeps them', function () {
+    seed_inventory_assets();
+    $machine = '<lastLoggedOnUser>HORIZON\\chris.crowson</lastLoggedOnUser><manufacturer>Dell Inc.</manufacturer><model>OptiPlex_3000</model>'
+        . '<totalMemory>16073</totalMemory><biosDescription>Dell Inc. 1.44.0</biosDescription><processor><list>'
+        . str_repeat('<HostAssetProcessor><name>12th Gen Intel(R) Core(TM) i5-12500</name></HostAssetProcessor>', 12)
+        . '</list></processor>';
+    [$exit, $out, $requests] = run_inventory_sync([inv_host(101, 5001, null, null, '7.0.0.69', $machine)]);
+    eq($exit, 0, $out);
+    ok(str_contains($requests[0], ',lastLoggedOnUser,manufacturer,model,totalMemory,biosDescription,processor.list.HostAssetProcessor.name '), 'fields requested: ' . $requests[0]);
+    $row = fn() => Database::getConnection()->query('SELECT last_logged_on_user, manufacturer, model, cpu_name, cpu_count, total_memory_mb, bios_description FROM assets WHERE id = 1')->fetch(\PDO::FETCH_NUM);
+    eq($row(), ['HORIZON\\chris.crowson', 'Dell Inc.', 'OptiPlex_3000', '12th Gen Intel(R) Core(TM) i5-12500', 12, 16073, 'Dell Inc. 1.44.0']);
+
+    run_inventory_sync([inv_host(101, 5001, null, null)]);
+    eq($row(), ['HORIZON\\chris.crowson', 'Dell Inc.', 'OptiPlex_3000', '12th Gen Intel(R) Core(TM) i5-12500', 12, 16073, 'Dell Inc. 1.44.0'], 'not sent - kept');
 });
