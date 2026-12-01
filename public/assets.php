@@ -280,7 +280,7 @@ require __DIR__ . '/../src/views/header.php';
 <div class="flash flash-<?= Helpers::e($flash['type']) ?>"><?= Helpers::e($flash['message']) ?></div>
 <?php endif; ?>
 
-<form method="get" class="filter-bar">
+<form method="get" class="filter-bar filter-bar-assets">
     <?php if (!empty($availableTags)): ?>
     <label class="field field-inline">
         <span>Tags</span>

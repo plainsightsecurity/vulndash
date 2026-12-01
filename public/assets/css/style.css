@@ -1083,6 +1083,18 @@ body.chart-fullscreen-open { overflow: hidden; }
 
 .checkbox-hint { color: var(--text-muted); font-family: var(--font-mono); font-size: 0.78rem; }
 
+/* Assets page: a wider Tags drop-down and Search box (the search placeholder
+   was being cut off). The "Not reporting only" checkbox and its hint are
+   kept on one line, so when there isn't room - a long tag name, or the
+   "Access until" note - the whole checkbox wraps below rather than its text
+   breaking up or running off the edge. Desktop only: on a phone the bar
+   stacks (see the 640px rule) and the hint must be free to wrap. */
+@media (min-width: 641px) {
+    .filter-bar-assets select { min-width: 320px; }
+    .filter-bar-assets .search-input-wrap { width: 300px; }
+    .filter-bar-assets .checkbox-field { white-space: nowrap; }
+}
+
 .result-count {
     color: var(--text-muted);
     font-size: 0.85rem;
