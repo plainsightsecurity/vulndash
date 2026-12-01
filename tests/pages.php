@@ -66,7 +66,7 @@ $cases = [
     ['client', 'preferences.php',        '',                  'html',  ['Exploited-vulnerability alerts'], []],
     // Client with no uninstall grant and no activation ID on its tag: the guide
     // must leave out every admin section and both agent sections.
-    ['client', 'guide.php',              '',                  'html',  ['id="dashboard"', 'Scanning on demand', 'aria-current="page">User guide</a>'], array_merge(OTHER_TENANTS, ['id="admin-', 'href="#admin-', 'guide-admin-note', 'href="/admin/users"', '>Manage Users<', 'Uninstall', 'Install agent', 'Custom remediation', 'sync status'])],
+    ['client', 'guide.php',              '',                  'html',  ['id="dashboard"', 'Scanning on demand', 'the last user to log on, manufacturer, model, processor, memory and BIOS', 'aria-current="page">User guide</a>'], array_merge(OTHER_TENANTS, ['id="admin-', 'href="#admin-', 'guide-admin-note', 'href="/admin/users"', '>Manage Users<', 'Uninstall', 'Install agent', 'Custom remediation', 'sync status'])],
     ['client', 'admin/users.php',        '',                  '403',   [], []],
     // Admin viewing as client: the client's scope exactly, plus the banner.
     ['admin',  'admin/users.php',        '',                  'html',  ['action="/admin/impersonate"', '>View as</button>'], []],
