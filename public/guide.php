@@ -272,7 +272,7 @@ require __DIR__ . '/../src/views/header.php';
 <!-- ================================================================== -->
 <section class="guide-section" id="assets">
     <h2>Assets and scans</h2>
-    <p>Every machine with a Qualys agent, with its open findings by severity. Search by hostname, IP address or operating system, or tick <strong>Not reporting only</strong> to find agents that haven't reported in <?= $staleDays ?>+ days. Click a hostname to see its findings.</p>
+    <p>Every machine with a Qualys agent, with its open findings by severity. Search by hostname, IP address, operating system or the last user to log on, or tick <strong>Not reporting only</strong> to find agents that haven't reported in <?= $staleDays ?>+ days. Click a hostname to see its findings.</p>
     <div class="guide-example" inert>
         <span class="guide-example-label">Example</span>
         <div class="bulk-actions">

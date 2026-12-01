@@ -51,6 +51,9 @@ $cases = [
     ['admin',  'guide.php',              '',                  'html',  ['id="admin-users"', 'id="admin-audit"', 'id="admin-api"', 'Custom remediation', 'Uninstalling the agent', 'href="/guide"'], []],
     ['client', 'dashboard.php',          '',                  'html',  [], OTHER_TENANTS],
     ['client', 'assets.php',             '',                  'html',  ['host-a', 'aria-current="page">Assets</a>'], array_merge(OTHER_TENANTS, ['href="/admin/users"', 'href="/admin/api_usage"'])],
+    // Search matches the last logged-on user, backslash included.
+    ['client', 'assets.php',             'q=jsmith',          'html',  ['host-a', '1 asset'], OTHER_TENANTS],
+    ['client', 'assets.php',             'q=CORP%5Cjsm',      'html',  ['host-a'], OTHER_TENANTS],
     ['client', 'vulnerabilities.php',    '',                  'html',  ['host-a'], OTHER_TENANTS],
     ['client', 'vulnerabilities.php',    'view_tag=2',        'html',  [], OTHER_TENANTS],
     ['client', 'vulnerability_detail.php', 'id=1',            'html',  ['host-a', 'title="97.00% chance of exploitation'], []],
