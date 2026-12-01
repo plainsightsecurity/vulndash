@@ -23,7 +23,7 @@ $assetIdInt = (int)$assetDetail['id'];
 $inventoryCounts = AgentInventoryRepository::counts($assetIdInt);
 $refreshedAt = $assetDetail['inventory_refreshed_at'] ?? null;
 $refreshedNote = $refreshedAt !== null
-    ? 'Agent inventory last refreshed ' . Helpers::displayDateTime($refreshedAt, 'Y-m-d H:i T') . ' (collected nightly from Qualys).'
+    ? 'Agent inventory last refreshed ' . Helpers::displayDateTime($refreshedAt, 'Y-m-d H:i T') . '.'
     : 'Not collected yet - the nightly agent inventory sync hasn\'t reached this host.';
 
 $softwarePerPage = 100;
