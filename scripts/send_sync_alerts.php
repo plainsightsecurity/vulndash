@@ -32,6 +32,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../src/bootstrap.php';
 
+use VulnDash\Lib\MemoryAlerts;
 use VulnDash\Lib\ServerHealthAlerts;
 use VulnDash\Lib\SyncHealthAlerts;
 
@@ -52,10 +53,12 @@ if (!flock($lockHandle, LOCK_EX | LOCK_NB)) {
 }
 
 $exitCode = 0;
-// Syncs first, then disk space (src/Lib/ServerHealthAlerts.php) - each its
-// own email, and one failing doesn't stop the other being checked.
-foreach (['Syncs' => static fn () => SyncHealthAlerts::check(null, $dryRun),
-          'Disk'  => static fn () => ServerHealthAlerts::check(null, $dryRun)] as $what => $check) {
+// Syncs first, then disk space (src/Lib/ServerHealthAlerts.php), then
+// memory (src/Lib/MemoryAlerts.php) - each its own email, and one failing
+// doesn't stop the others being checked.
+foreach (['Syncs'  => static fn () => SyncHealthAlerts::check(null, $dryRun),
+          'Disk'   => static fn () => ServerHealthAlerts::check(null, $dryRun),
+          'Memory' => static fn () => MemoryAlerts::check(null, $dryRun)] as $what => $check) {
     try {
         $r = $check();
         $stamp = date('Y-m-d H:i:s');

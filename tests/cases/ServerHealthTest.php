@@ -83,11 +83,11 @@ test('threshold from config; dry run saves nothing; an unsent alert is retried',
     eq(array_column($mails, 'to'), ['admin@test'], 'sent on the next run');
 });
 
-test('pages: Server panel on API Usage, Disk space card on the dashboard, admins only', function () {
+test('pages: Server panel on API Usage, Server card on the dashboard, admins only', function () {
     seed_estate();
     $api = render_page('admin/api_usage.php', '', 'admin');
     ok(!str_contains($api, 'PHPERR') && str_contains($api, 'id="server"') && str_contains($api, 'Database: <strong>'), 'Server panel');
     $dash = render_page('dashboard.php', '', 'admin');
-    ok(!str_contains($dash, 'PHPERR') && str_contains($dash, '>Disk space</span>') && str_contains($dash, '% full on'), 'dashboard card');
-    ok(!str_contains(render_page('dashboard.php', '', 'client'), 'Disk space'), 'not for clients');
+    ok(!str_contains($dash, 'PHPERR') && str_contains($dash, '>Server</span>') && str_contains($dash, '% full - ') && str_contains($dash, 'available'), 'dashboard card');
+    ok(!str_contains(render_page('dashboard.php', '', 'client'), '>Server</span>'), 'not for clients');
 });

@@ -145,6 +145,26 @@ final class ServerHealth
         ];
     }
 
+    /**
+     * Cumulative pages swapped in and out since boot, from /proc/vmstat. The
+     * memory alert compares two readings to see whether the server is
+     * actively swapping (pages moving in and out now), which is what
+     * actually slows a server down - swap that's merely in use is idle
+     * memory parked on disk and costs nothing.
+     *
+     * @return array{in: int, out: int}|null
+     */
+    public static function swapCounters(?string $vmstat = null): ?array
+    {
+        $vmstat ??= @file_get_contents('/proc/vmstat') ?: null;
+        if ($vmstat === null
+            || !preg_match('/^pswpin\s+(\d+)/m', $vmstat, $in)
+            || !preg_match('/^pswpout\s+(\d+)/m', $vmstat, $out)) {
+            return null;
+        }
+        return ['in' => (int)$in[1], 'out' => (int)$out[1]];
+    }
+
     private static function cpuCount(): int
     {
         $n = preg_match_all('/^processor\s*:/m', (string)@file_get_contents('/proc/cpuinfo'));

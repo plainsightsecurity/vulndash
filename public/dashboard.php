@@ -8,6 +8,7 @@ use VulnDash\Lib\CePlusDeadline;
 use VulnDash\Lib\ApiHeadroom;
 use VulnDash\Lib\Helpers;
 use VulnDash\Lib\MailDelivery;
+use VulnDash\Lib\MemoryAlerts;
 use VulnDash\Lib\ServerHealth;
 use VulnDash\Lib\StaleAgent;
 use VulnDash\Lib\SyncStatusRepository;
@@ -319,23 +320,35 @@ $postureTagSuffix = $viewTagId !== null ? ' in this tag' : '';
 <?php if (!empty($syncStatuses)): ?>
 <div class="sync-status-grid">
     <?php
-    // Disk space (src/Lib/ServerHealth.php): shown here too, not only by
-    // email, so a full disk is visible even if email delivery is the thing
-    // that's broken. The fullest disk the app depends on. Buffered so it can
-    // sit after the sync cards and before the backups card - in the 4-column
-    // grid that starts the second row.
+    // Server (src/Lib/ServerHealth.php): disk space and, since 2026-12-02,
+    // memory - shown here too, not only by email, so a full disk or a server
+    // short of memory is visible even if email delivery is the thing that's
+    // broken. One card for both keeps the grid at two rows of four. The
+    // fullest disk the app depends on; memory turns the card red when
+    // MemoryAlerts has an alert open (low or swapping for half an hour), or
+    // amber while available memory is under the threshold but not yet for
+    // long enough to alert.
     ob_start();
     $fullestDisk = ServerHealth::filesystems()[0] ?? null;
-    if ($fullestDisk !== null):
-        $diskLow = $fullestDisk['used_pct'] >= ServerHealth::warnPercent();
+    $memNow = ServerHealth::memoryAndLoad();
+    if ($fullestDisk !== null || $memNow !== null):
+        $diskLow = $fullestDisk !== null && $fullestDisk['used_pct'] >= ServerHealth::warnPercent();
+        $memAlert = MemoryAlerts::isAlerting();
+        $memLowNow = $memNow !== null && MemoryAlerts::lowMb() > 0 && $memNow['mem_available'] < MemoryAlerts::lowMb() * 1048576;
+        $serverState = ($diskLow || $memAlert) ? 'failed' : ($memLowNow ? 'warning' : 'healthy');
     ?>
-    <div class="sync-status-card sync-status-<?= $diskLow ? 'failed' : 'healthy' ?>">
+    <div class="sync-status-card sync-status-<?= $serverState ?>">
         <div class="sync-status-header">
             <span class="sync-status-dot"></span>
-            <span class="sync-status-label">Disk space</span>
+            <span class="sync-status-label">Server</span>
         </div>
         <div class="sync-status-detail">
-            <?= Helpers::e(number_format($fullestDisk['used_pct'], 1)) ?>% full on <span class="mono"><?= Helpers::e($fullestDisk['mount']) ?></span> - <?= Helpers::e(ServerHealth::bytes($fullestDisk['free'])) ?> free<?= $diskLow ? '. Free some space before MySQL, logs and backups stop.' : '.' ?>
+            <?php if ($fullestDisk !== null): ?>
+            Disk <?= Helpers::e(number_format($fullestDisk['used_pct'], 1)) ?>% full - <?= Helpers::e(ServerHealth::bytes($fullestDisk['free'])) ?> free<?= $diskLow ? '. Free some space before MySQL, logs and backups stop.' : '.' ?>
+            <?php endif; ?>
+            <?php if ($memNow !== null): ?>
+            <br>Memory <?= Helpers::e(ServerHealth::bytes($memNow['mem_available'])) ?> available<?= $memAlert ? ' - short of memory; see the email for what to do.' : ($memLowNow ? ' - running low.' : '.') ?>
+            <?php endif; ?>
         </div>
         <div class="sync-status-timestamp"><a href="/admin/api_usage#server">Details</a></div>
     </div>

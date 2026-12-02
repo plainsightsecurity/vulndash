@@ -128,6 +128,8 @@ return [
         // 'admin_emails'           => ['mark@plainsightsecurity.co.uk'], // default: every active admin
         'api_budget_low_threshold'  => 5,   // default 5 calls left on an endpoint + version
         'ods_busy_calls'            => 18,  // email when on-demand scan calls in 24h reach this (0 = off)
+        'memory_low_mb'             => 300, // email when available memory stays under this for ~30 min (0 = off)
+        'swap_pages_per_sec'        => 25,  // ... or the server keeps swapping at this rate or more
         // 'sync_health'               => false, // default on
         'sync_failed_grace_minutes' => 60,  // default 60 - a failure must last this long before it emails
         'sync_reminder_hours'       => 24,  // default 24 - repeat while unresolved (0 = never); also used for disk alerts

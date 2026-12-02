@@ -677,10 +677,22 @@ on (root, MySQL's data directory, the app, `/var/log/vulndash`,
 reaches `alerts.disk_warn_percent` (default 85%) full, every
 `alerts.sync_reminder_hours` while it stays there, and once when it's back
 under 80%. A full disk stops MySQL, the cron logs and the backups at once.
-The dashboard's status panel shows a Disk space card (so it's visible even
+The dashboard's status panel shows a Server card - disk and memory - (so it's visible even
 if email is what's broken), and API Usage has a Server panel with each
 disk and the database's size by table. Logic in `src/Lib/ServerHealth.php`
 and `src/Lib/ServerHealthAlerts.php`.
+
+**Memory.** The same 15-minute job emails admins when the server is short
+of memory: available memory under `alerts.memory_low_mb` (default 300 MB),
+or pages actively moving in and out of swap at `alerts.swap_pages_per_sec`
+(default 25, about 100 KB/s) - swap that's merely in use doesn't count. It
+must last two checks in a row (about half an hour) so a spike during a sync
+or the backup doesn't alert; reminders every `alerts.sync_reminder_hours`
+while it lasts, and one "back to normal" email. The dashboard's Server card
+turns amber while memory is low and red once an alert is open. API Usage >
+Server > Performance shows memory, swap, load, sync durations and the
+slowest pages. Logic in `src/Lib/MemoryAlerts.php`; `alerts.memory_low_mb
+=> 0` turns it off.
 
 **Audit log.** Admin menu > Audit Log (`/admin/audit_log`) lists who did
 what: sign-ins (and failures, lockouts, rejected two-factor codes), account
