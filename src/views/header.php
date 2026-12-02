@@ -178,4 +178,30 @@ if (!Auth::isAdmin() && !empty($_SESSION['user_id'])) {
     <div class="impersonation-bar-inner"><div><?php foreach ($accessNotices as $n): ?><div><?= Helpers::e($n) ?></div><?php endforeach; ?></div></div>
 </div>
 <?php endif; ?>
+<?php if (Auth::takeMfaPrompt()): ?>
+<!-- Shown once after a password-only sign-in (Auth::takeMfaPrompt()). No, Esc
+     or a backdrop click all just close it, leaving the person on the page they
+     signed in to. Without JS (or <dialog>) it stays closed - the prompt is an
+     offer, never something that should block getting in. -->
+<dialog class="install-dialog mfa-prompt-dialog" id="mfaPromptDialog" aria-labelledby="mfaPromptTitle">
+    <h2 id="mfaPromptTitle">Multi-factor authentication is not enabled</h2>
+    <p>Your account is protected by a password only. Would you like to enable multi-factor authentication now?</p>
+    <div class="mfa-prompt-actions">
+        <a href="/mfa" class="btn btn-primary">Yes</a>
+        <button type="button" class="btn btn-secondary" data-mfa-prompt-close>No</button>
+    </div>
+</dialog>
+<script>
+(function () {
+    var dialog = document.getElementById('mfaPromptDialog');
+    if (!dialog || typeof dialog.showModal !== 'function') return;
+    dialog.querySelector('[data-mfa-prompt-close]').addEventListener('click', function () { dialog.close(); });
+    // A click on the backdrop lands on the <dialog> itself.
+    dialog.addEventListener('click', function (e) {
+        if (e.target === dialog) dialog.close();
+    });
+    dialog.showModal();
+})();
+</script>
+<?php endif; ?>
 <main class="site-main<?= !empty($wideLayout) ? ' site-main-wide' : '' ?>">

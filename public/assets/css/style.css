@@ -3029,6 +3029,12 @@ a.movement-card .movement-card-hint {
 .install-help ol { margin: 0.5rem 0 0; padding-left: 1.3rem; color: var(--text-muted); }
 .install-help li { margin-bottom: 0.2rem; }
 
+/* Post-sign-in "MFA is not enabled" prompt (src/views/header.php) - reuses
+   the install dialog's look at a narrower width. */
+.mfa-prompt-dialog { width: min(28rem, calc(100vw - 2rem)); }
+.mfa-prompt-dialog h2 { margin-bottom: 0.75rem; }
+.mfa-prompt-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.1rem; }
+
 .activation-id-form { display: flex; gap: 0.4rem; align-items: center; }
 .activation-id-form input {
     width: 20rem;

@@ -149,10 +149,30 @@ class Auth
         }
 
         self::finalizeLogin($pdo, $user);
+        // No MFA on this account: offer to set it up, once, on the first page
+        // after sign-in (src/views/header.php). Set after finalizeLogin() so it
+        // lands in the rotated session. Only this path sets it - the MFA and
+        // trusted-device paths already have MFA, and "view as" never signs in.
+        if ((int)$user['mfa_enabled'] !== 1) {
+            $_SESSION['mfa_prompt'] = true;
+        }
         AuditLog::record('auth.login', [
             'details' => ['method' => (int)$user['mfa_enabled'] === 1 ? 'password + trusted device' : 'password'],
         ]);
         return self::RESULT_SUCCESS;
+    }
+
+    /**
+     * Whether to show the "MFA is not enabled" prompt on this page, and clears
+     * it either way, so it's offered once per sign-in - answering No (or
+     * closing it) just carries on to the page underneath. Never shown while
+     * viewing as someone: that's not their sign-in to answer.
+     */
+    public static function takeMfaPrompt(): bool
+    {
+        $show = !empty($_SESSION['mfa_prompt']) && !self::isImpersonating();
+        unset($_SESSION['mfa_prompt']);
+        return $show;
     }
 
     /**
