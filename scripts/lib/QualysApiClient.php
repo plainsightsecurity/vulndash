@@ -2070,8 +2070,10 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      * Asks Cloud Agents to run a scan now, for many agents in ONE call
      * (POST /qps/rest/1.0/ods/ca/agentasset?scan=...&overrideConfigCpu=...).
      * Qualys documents this endpoint only under /qps/rest/1.0/, so unlike the
-     * fo endpoints there is no other API version to rotate across: every
-     * send counts against the same 25-per-24h limit, whatever its size.
+     * fo endpoints there is no other API version to rotate across. Unlike
+     * the fo endpoints, it has shown no rate limit: no X-RateLimit headers
+     * and no 409s (scripts/check_ods_rate_limit.php, 2026-12-02). One call
+     * covers any number of assets either way.
      *
      * Targets AssetView asset ids, the same ids and the same filter body as
      * uninstallAgentsByAssetIds() (buildUninstallRequestXml()), including the

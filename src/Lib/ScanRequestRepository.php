@@ -36,19 +36,30 @@ class ScanRequestRepository
     public const ODS_ENDPOINT = '/qps/rest/1.0/ods/ca/agentasset';
 
     /**
-     * Defaults for the send budget - see sendWindow(). 22 of Qualys's 25
-     * calls per 24h, leaving 3 for manual runs; 10 minutes between sends, so a
-     * burst of clicks is batched into one call rather than spending several.
+     * Defaults for the send budget - see sendWindow(). 10 minutes between
+     * sends, so a burst of clicks is batched into one call rather than
+     * spending several.
+     *
+     * 144 a day (2026-12-02) is every 10-minute slot, so by default the gap is
+     * the only thing that holds a send back. It was 22, on the assumption that
+     * this endpoint shared the fo API's 25 calls per 24h. It doesn't appear to:
+     * scripts/check_ods_rate_limit.php found no X-RateLimit headers on any of
+     * 128 logged calls or on a live probe, and no 409 ever (busiest day 14
+     * calls, so a limit above that hasn't been tested). If Qualys turns out to
+     * enforce one, lower qualys.ods_daily_budget and turn pacing back on with
+     * qualys.ods_burst.
      */
-    public const DEFAULT_DAILY_BUDGET = 22;
+    public const DEFAULT_DAILY_BUDGET = 144;
     public const DEFAULT_MIN_GAP_MINUTES = 10;
 
     /**
      * Default for qualys.ods_burst - see sendWindow(): how many sends can go
      * close together (10 minutes apart) after a quiet spell before pacing
-     * spreads the rest of the budget through the day.
+     * spreads the rest of the budget through the day. 0 (off) since the
+     * budget went to 144 a day, where pacing would only slow sends down;
+     * it was 6 under the old budget of 22.
      */
-    public const DEFAULT_BURST = 6;
+    public const DEFAULT_BURST = 0;
 
     /** Default for qualys.ods_asset_cooldown_minutes - see the class docblock. */
     public const DEFAULT_ASSET_COOLDOWN_MINUTES = 60;
@@ -218,8 +229,9 @@ class ScanRequestRepository
     }
 
     /**
-     * When the worker may next send, under the on-demand scan endpoint's
-     * limit of 25 calls per rolling 24h. Three rules; the latest wins:
+     * When the worker may next send, within qualys.ods_daily_budget calls
+     * per rolling 24h (no Qualys limit has been seen on this endpoint - see
+     * DEFAULT_DAILY_BUDGET). Three rules; the latest wins:
      *
      *   1. Gap: at least qualys.ods_min_interval_minutes (default 10) since
      *      the last call, so a burst of clicks goes out as one call.

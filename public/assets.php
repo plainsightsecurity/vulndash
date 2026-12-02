@@ -93,8 +93,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'unins
 // Queue an on-demand vulnerability scan (any account, within its own tag
 // scope - see ScanRequestRepository::enqueue()). Writes 'pending' rows only;
 // scripts/process_scan_requests.php sends them to Qualys in one bulk call,
-// normally within about 10 minutes, under that endpoint's limit of 25 calls a
-// day - paced through the day when busy (see ScanRequestRepository::sendWindow()).
+// normally within about 10 minutes, within qualys.ods_daily_budget sends a day
+// (see ScanRequestRepository::sendWindow()).
 // ---------------------------------------------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'request_scan') {
     if (!Helpers::verifyCsrf($_POST['csrf_token'] ?? null)) {

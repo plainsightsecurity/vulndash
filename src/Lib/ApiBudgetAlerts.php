@@ -14,8 +14,8 @@ namespace VulnDash\Lib;
  *   - interval: the auto interval changed (the sync slowed down or sped back
  *               up) - so a slower sync is never a surprise
  *   - scans:    on-demand scan calls in the rolling 24h reached
- *               alerts.ods_busy_calls (default 18 of the 22 budget), so
- *               requests are being paced or will soon wait for the limit
+ *               alerts.ods_busy_calls (default 120 of the 144 budget), so
+ *               requests will soon wait for the budget
  *               (2026-11-25). Counted locally: Qualys's QPS endpoints don't
  *               report a "calls left" figure.
  *
@@ -28,7 +28,7 @@ namespace VulnDash\Lib;
 final class ApiBudgetAlerts
 {
     public const DEFAULT_LOW_THRESHOLD = 5;
-    public const DEFAULT_ODS_BUSY_CALLS = 18;
+    public const DEFAULT_ODS_BUSY_CALLS = 120;
     private const REPEAT_SECONDS = 86400;
 
     private const ENDPOINTS = [

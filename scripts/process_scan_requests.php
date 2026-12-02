@@ -7,16 +7,19 @@ declare(strict_types=1);
  * request from the Assets page goes out in ONE bulk Cloud Agent on-demand
  * scan call (QualysApiClient::launchOnDemandScanByAssetIds()).
  *
- * Call budget: the on-demand scan endpoint allows 25 calls per 24h and
+ * Call budget: no Qualys limit has been seen on the on-demand scan endpoint
+ * (no rate-limit headers, no 409s - see scripts/check_ods_rate_limit.php), so
+ * the budget below is our own, not Qualys's. The endpoint
  * exists only under /qps/rest/1.0/ (a one-off check script, since removed, found
  * 2.0-7.0 all refuse it, 2026-11-10), so there's no other version to rotate
  * across. Every waiting request goes in the same call, however many there
  * are. A send goes as soon as anything is queued, as long as
  * ScanRequestRepository::sendWindow() allows it: fewer than
- * qualys.ods_daily_budget calls (default 22) in the last 24h, and at least
+ * qualys.ods_daily_budget calls (default 144) in the last 24h, and at least
  * qualys.ods_min_interval_minutes (default 10) since the last call, so a
- * burst of requests is batched, and - on busy days - paced so the budget
- * lasts through the day (qualys.ods_burst, default 6; see sendWindow()). Both are counted from qualys_api_call_log,
+ * burst of requests is batched, and - if pacing is turned on - spread so
+ * the budget lasts through the day (qualys.ods_burst, default 0 = off; see
+ * sendWindow()). Both are counted from qualys_api_call_log,
  * so failed calls and manual probes count, as they do at Qualys. A run with
  * nothing pending, or not yet allowed to send, makes no call. (Until
  * 2026-11-10 this was a fixed 60-minute gap, which made most requests wait
@@ -40,9 +43,9 @@ declare(strict_types=1);
  * --dry-run shows what would be sent and changes nothing.
  *
  * Config (src/config/config.php, all optional):
- *   qualys.ods_daily_budget          default 22 (of Qualys's 25 per 24h)
+ *   qualys.ods_daily_budget          default 144 (every 10-minute slot)
  *   qualys.ods_min_interval_minutes  default 10
- *   qualys.ods_burst                 default 6 (0 = no pacing)
+ *   qualys.ods_burst                 default 0 (no pacing)
  *   qualys.ods_scan_type             default 'Vulnerability_Scan'
  *   qualys.ods_override_cpu          default false (keep the agents' CPU throttle)
  *

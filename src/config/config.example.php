@@ -106,9 +106,9 @@ return [
         // --- on-demand scans (Cloud Agent ODS) -----------------------------------
         'ods_scan_type'              => 'Vulnerability_Scan',
         'ods_override_cpu'           => false,
-        'ods_daily_budget'           => 22,   // scan requests sent per day
+        'ods_daily_budget'           => 144,  // sends per 24h - our own cap; no Qualys limit seen on this endpoint (144 = every 10-minute slot)
         'ods_min_interval_minutes'   => 10,   // gap between send batches
-        'ods_burst'                  => 6,    // sends allowed close together before pacing spreads the rest of the day's budget (0 = off)
+        'ods_burst'                  => 0,    // sends allowed close together before pacing spreads the rest of the day's budget (0 = off; only useful if Qualys turns out to limit this endpoint)
         'ods_asset_cooldown_minutes' => 60,   // per-asset cooldown for non-admins
 
         // --- Agent Setup (Admin > Agent Setup, src/Lib/AgentProvisioner.php) ----
@@ -127,7 +127,7 @@ return [
     'alerts' => [
         // 'admin_emails'           => ['mark@plainsightsecurity.co.uk'], // default: every active admin
         'api_budget_low_threshold'  => 5,   // default 5 calls left on an endpoint + version
-        'ods_busy_calls'            => 18,  // email when on-demand scan calls in 24h reach this (0 = off)
+        'ods_busy_calls'            => 120, // email when on-demand scan calls in 24h reach this (0 = off)
         'memory_low_mb'             => 300, // email when available memory stays under this for ~30 min (0 = off)
         'swap_pages_per_sec'        => 25,  // ... or the server keeps swapping at this rate or more
         // 'sync_health'               => false, // default on
