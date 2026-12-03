@@ -82,7 +82,7 @@ $filterParts = array_filter([
 $meta = [
     'scope'        => Helpers::scopeLabel($availableTags, $viewTagId, $isAdmin),
     'filters'      => implode(', ', $filterParts),
-    'generatedAt'  => (new DateTimeImmutable('now', new DateTimeZone('Europe/London')))->format('Y-m-d H:i T'),
+    'generatedAt'  => (new DateTimeImmutable('now', new DateTimeZone('Europe/London')))->format('d/m/Y H:i T'),
     'generatedBy'  => Auth::username(),
 ];
 

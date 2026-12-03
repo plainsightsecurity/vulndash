@@ -96,7 +96,7 @@ class PdfReport extends \FPDF
         $this->SetAutoPageBreak(true, self::BOTTOM_MARGIN);
         $this->AliasNbPages();
         $this->generatedAtFooter = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/London')))
-            ->format('Y-m-d H:i T');
+            ->format('d/m/Y H:i T');
     }
 
     /**

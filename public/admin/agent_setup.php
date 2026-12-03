@@ -269,7 +269,7 @@ require __DIR__ . '/../../src/views/header.php';
                 <td>
                     <?php if ($s['status'] === 'complete'): ?>
                     <span class="badge badge-active"><?= $s['origin'] === 'linked' ? 'Linked' : 'Set up' ?></span>
-                    <div class="checkbox-hint"><?= Helpers::e(Helpers::displayDateTime($s['completed_at'], 'Y-m-d H:i')) ?></div>
+                    <div class="checkbox-hint"><?= Helpers::e(Helpers::displayDateTime($s['completed_at'], 'd/m/Y H:i')) ?></div>
                     <?php else: ?>
                     <div class="checkbox-hint">Stopped partway<?= $s['qualys_tag_id'] !== null ? ' - tag ' . $s['qualys_tag_id'] . ($s['origin'] === 'existing_tag' ? ' chosen' : ' created') : '' ?><?= $s['activation_key_id'] !== null ? ', key ' . $s['activation_key_id'] . ' created' : '' ?>.</div>
                     <?php endif; ?>

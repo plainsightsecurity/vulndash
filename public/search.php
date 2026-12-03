@@ -231,7 +231,7 @@ require __DIR__ . '/../src/views/header.php';
                 </td>
                 <td class="mono col-num"><?= number_format($kbScore($kb), 1) ?></td>
                 <td><?= (int)$kb['patchable'] === 1 ? 'Yes' : 'No' ?></td>
-                <td class="mono"><?= $kb['published_datetime'] !== null ? Helpers::e(Helpers::displayQualysDateTime($kb['published_datetime'], 'Y-m-d')) : '—' ?></td>
+                <td class="mono"><?= $kb['published_datetime'] !== null ? Helpers::e(Helpers::displayQualysDateTime($kb['published_datetime'], 'd/m/Y')) : '—' ?></td>
             </tr>
             <?php endforeach; ?>
         </tbody>
@@ -270,14 +270,14 @@ require __DIR__ . '/../src/views/header.php';
                 <td class="mono"><?= (int)$row['qid'] ?></td>
                 <td class="mono"><?= $row['port'] !== null ? (int)$row['port'] . ($row['protocol'] ? '/' . Helpers::e($row['protocol']) : '') : '—' ?></td>
                 <td><?= Helpers::e($row['status']) ?></td>
-                <td class="mono"><?= $row['first_found'] !== null ? Helpers::e(Helpers::displayQualysDateTime($row['first_found'], 'Y-m-d')) : '—' ?></td>
+                <td class="mono"><?= $row['first_found'] !== null ? Helpers::e(Helpers::displayQualysDateTime($row['first_found'], 'd/m/Y')) : '—' ?></td>
                 <td class="mono">
                     <?php if ((int)$row['is_ce_plus_fail'] !== 1): ?>
                     <span class="readiness-note" title="Below CVSS 7.0, or a zero-day - not a CE+ failure">n/a</span>
                     <?php elseif ($dl === null): ?>
                     <span class="readiness-note" title="No vendor fix released yet">No fix</span>
                     <?php else: ?>
-                    <span class="<?= $dl['overdue'] ? 'badge badge-ce-fail' : '' ?>" title="Patch <?= $dl['overdue'] ? 'was due' : 'due' ?> <?= Helpers::e($dl['due']->format('Y-m-d')) ?>"><?= Helpers::e(CePlusDeadline::shortLabel($dl)) ?></span>
+                    <span class="<?= $dl['overdue'] ? 'badge badge-ce-fail' : '' ?>" title="Patch <?= $dl['overdue'] ? 'was due' : 'due' ?> <?= Helpers::e($dl['due']->format('d/m/Y')) ?>"><?= Helpers::e(CePlusDeadline::shortLabel($dl)) ?></span>
                     <?php endif; ?>
                 </td>
             </tr>
@@ -350,7 +350,7 @@ require __DIR__ . '/../src/views/header.php';
                 <td class="mono col-num"><?= number_format((int)$a['open_count']) ?></td>
                 <td class="mono last-scan-cell">
                     <?php if ($stale === null): ?>
-                    <?= Helpers::e(Helpers::displayQualysDateTime($a['last_scan_date'], 'Y-m-d H:i')) ?>
+                    <?= Helpers::e(Helpers::displayQualysDateTime($a['last_scan_date'], 'd/m/Y H:i')) ?>
                     <?php else: ?>
                     <span class="badge sev-medium badge-stale" title="<?= Helpers::e(StaleAgent::label($stale)) ?>"><?= Helpers::e(StaleAgent::shortLabel($stale)) ?></span>
                     <?php endif; ?>

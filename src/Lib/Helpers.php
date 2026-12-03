@@ -171,7 +171,7 @@ class Helpers
      * function on one of those would show the raw UTC value mislabelled
      * as local time, an hour off for half the year.
      */
-    public static function displayDateTime(?string $localDatetime, string $format = 'Y-m-d H:i:s T'): string
+    public static function displayDateTime(?string $localDatetime, string $format = 'd/m/Y H:i:s T'): string
     {
         if ($localDatetime === null || $localDatetime === '') {
             return '—';
@@ -195,7 +195,7 @@ class Helpers
      * docblock on displayDateTime() for which ones and why. Converts
      * UTC -> Europe/London (DST-aware, via tzdata) before formatting.
      */
-    public static function displayQualysDateTime(?string $utcDatetime, string $format = 'Y-m-d H:i:s T'): string
+    public static function displayQualysDateTime(?string $utcDatetime, string $format = 'd/m/Y H:i:s T'): string
     {
         if ($utcDatetime === null || $utcDatetime === '') {
             return '—';

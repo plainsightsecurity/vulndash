@@ -377,10 +377,10 @@ require __DIR__ . '/../src/views/header.php';
             <td class="col-num mono"<?= $noDate > 0 ? ' title="Includes ' . $noDate . ' with no patch or published date to count from - treated as failing"' : '' ?>><?= ((int)$h['overdue_count'] + $noDate) ?: '—' ?><?= $noDate > 0 ? '*' : '' ?></td>
             <td class="col-num mono"><?= $noFix ?: '—' ?></td>
             <td class="col-num mono"><?= (int)$h['in_window_count'] ?: '—' ?></td>
-            <td class="mono"><?php if ($h['next'] !== null): ?><span title="Patch due <?= Helpers::e($h['next']['due']->format('Y-m-d')) ?>"><?= Helpers::e(CePlusDeadline::shortLabel($h['next'])) ?></span><?php else: ?>—<?php endif; ?></td>
+            <td class="mono"><?php if ($h['next'] !== null): ?><span title="Patch due <?= Helpers::e($h['next']['due']->format('d/m/Y')) ?>"><?= Helpers::e(CePlusDeadline::shortLabel($h['next'])) ?></span><?php else: ?>—<?php endif; ?></td>
             <td class="mono last-scan-cell">
                 <?php if ($h['stale'] === null): ?>
-                <?= Helpers::e(Helpers::displayQualysDateTime($h['last_scan_date'], 'Y-m-d H:i')) ?>
+                <?= Helpers::e(Helpers::displayQualysDateTime($h['last_scan_date'], 'd/m/Y H:i')) ?>
                 <?php else: ?>
                 <span class="badge sev-medium badge-stale" title="<?= Helpers::e(StaleAgent::label($h['stale'])) ?> - status uses the last data received"><?= Helpers::e(StaleAgent::shortLabel($h['stale'])) ?></span>
                 <?php endif; ?>
@@ -423,7 +423,7 @@ require __DIR__ . '/../src/views/header.php';
                 $dl = CePlusDeadline::forRow($row);
             ?>
             <tr>
-                <td class="mono"><?php if ($dl !== null): ?><span title="Patch due <?= Helpers::e($dl['due']->format('Y-m-d')) ?>"><?= Helpers::e(CePlusDeadline::shortLabel($dl)) ?></span><?php else: ?>—<?php endif; ?></td>
+                <td class="mono"><?php if ($dl !== null): ?><span title="Patch due <?= Helpers::e($dl['due']->format('d/m/Y')) ?>"><?= Helpers::e(CePlusDeadline::shortLabel($dl)) ?></span><?php else: ?>—<?php endif; ?></td>
                 <td><?= Helpers::e($row['hostname'] ?: $row['ip_address'] ?: 'Unknown host') ?></td>
                 <td class="mono"><?= (int)$row['qid'] ?></td>
                 <td>

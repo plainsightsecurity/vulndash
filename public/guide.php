@@ -175,9 +175,9 @@ require __DIR__ . '/../src/views/header.php';
         <table class="vuln-table">
             <thead><tr><th>Asset</th><th>QID</th><th>Title</th><th>Severity</th><th>CVSS</th><th>EPSS</th><th>CE+ due</th><th>Status</th><th>Last found</th></tr></thead>
             <tbody>
-                <tr class="sev-critical-row"><td>NW-LT-014</td><td class="mono">379901</td><td>Google Chrome Prior to 131.0.6778.85 Multiple Vulnerabilities <span class="badge badge-kev">KEV</span></td><td><span class="badge sev-critical">Critical</span></td><td class="mono">9.8</td><td class="mono">94.1%</td><td class="mono"><span class="badge badge-ce-fail">Overdue 3d</span></td><td>Active</td><td class="mono">2026-11-22 06:14</td></tr>
-                <tr class="sev-critical-row"><td>NW-SRV-DC01</td><td class="mono">379901</td><td>Google Chrome Prior to 131.0.6778.85 Multiple Vulnerabilities <span class="badge badge-kev">KEV</span></td><td><span class="badge sev-critical">Critical</span></td><td class="mono">9.8</td><td class="mono">94.1%</td><td class="mono">5d left</td><td>New</td><td class="mono">2026-11-22 05:51</td></tr>
-                <tr class="sev-high-row"><td>NW-MBP-007</td><td class="mono">378812</td><td>Google Chrome Extension Framework Flaw <span class="badge badge-potential">Potential</span></td><td><span class="badge sev-high">High</span></td><td class="mono">7.5</td><td class="mono">0.4%</td><td class="mono">—</td><td>Active</td><td class="mono">2026-11-21 19:02</td></tr>
+                <tr class="sev-critical-row"><td>NW-LT-014</td><td class="mono">379901</td><td>Google Chrome Prior to 131.0.6778.85 Multiple Vulnerabilities <span class="badge badge-kev">KEV</span></td><td><span class="badge sev-critical">Critical</span></td><td class="mono">9.8</td><td class="mono">94.1%</td><td class="mono"><span class="badge badge-ce-fail">Overdue 3d</span></td><td>Active</td><td class="mono">22/11/2026 06:14</td></tr>
+                <tr class="sev-critical-row"><td>NW-SRV-DC01</td><td class="mono">379901</td><td>Google Chrome Prior to 131.0.6778.85 Multiple Vulnerabilities <span class="badge badge-kev">KEV</span></td><td><span class="badge sev-critical">Critical</span></td><td class="mono">9.8</td><td class="mono">94.1%</td><td class="mono">5d left</td><td>New</td><td class="mono">22/11/2026 05:51</td></tr>
+                <tr class="sev-high-row"><td>NW-MBP-007</td><td class="mono">378812</td><td>Google Chrome Extension Framework Flaw <span class="badge badge-potential">Potential</span></td><td><span class="badge sev-high">High</span></td><td class="mono">7.5</td><td class="mono">0.4%</td><td class="mono">—</td><td>Active</td><td class="mono">21/11/2026 19:02</td></tr>
             </tbody>
         </table>
         </div>
@@ -215,9 +215,9 @@ require __DIR__ . '/../src/views/header.php';
                     <dt>Hostname</dt><dd>NW-LT-014</dd>
                     <dt>IP address</dt><dd class="mono">10.20.4.114</dd>
                     <dt>Operating system</dt><dd>Windows 11 Pro 23H2</dd>
-                    <dt>Last agent report</dt><dd class="mono">2026-11-22 06:14</dd>
-                    <dt>Last boot</dt><dd class="mono">2026-11-18 07:52</dd>
-                    <dt>First seen by Qualys</dt><dd class="mono">2026-03-09 11:20</dd>
+                    <dt>Last agent report</dt><dd class="mono">22/11/2026 06:14</dd>
+                    <dt>Last boot</dt><dd class="mono">18/11/2026 07:52</dd>
+                    <dt>First seen by Qualys</dt><dd class="mono">09/03/2026 11:20</dd>
                     <dt>Serial number</dt><dd class="mono">5CG1234XYZ</dd>
                 </dl>
             </div>
@@ -225,8 +225,8 @@ require __DIR__ . '/../src/views/header.php';
                 <h2>Detection</h2>
                 <dl class="kv-list">
                     <dt>Status</dt><dd>Active</dd>
-                    <dt>First found</dt><dd class="mono">2026-11-04 08:30</dd>
-                    <dt>Last found</dt><dd class="mono">2026-11-22 06:14</dd>
+                    <dt>First found</dt><dd class="mono">04/11/2026 08:30</dd>
+                    <dt>Last found</dt><dd class="mono">22/11/2026 06:14</dd>
                     <dt>Times found</dt><dd class="mono">19</dd>
                 </dl>
             </div>
@@ -235,8 +235,8 @@ require __DIR__ . '/../src/views/header.php';
                 <dl class="kv-list">
                     <dt>CVSS v3 base</dt><dd class="mono">9.8</dd>
                     <dt>CISA KEV</dt><dd>Listed</dd>
-                    <dt>CE+ patch due</dt><dd class="mono">2026-11-19 <span class="muted">(Overdue 3d)</span></dd>
-                    <dt>Patch released</dt><dd class="mono">2026-11-05</dd>
+                    <dt>CE+ patch due</dt><dd class="mono">19/11/2026 <span class="muted">(Overdue 3d)</span></dd>
+                    <dt>Patch released</dt><dd class="mono">05/11/2026</dd>
                 </dl>
             </div>
         </div>
@@ -283,8 +283,8 @@ require __DIR__ . '/../src/views/header.php';
         <table class="vuln-table">
             <thead><tr><th class="checkbox-col"><input type="checkbox"></th><th>Hostname</th><th>IP address</th><th>OS</th><th>Last scan</th><th>Critical</th><th>High</th><th>CE+ fails</th><th>Open vulns</th></tr></thead>
             <tbody>
-                <tr><td class="checkbox-col"><input type="checkbox" checked></td><td>NW-LT-014</td><td class="mono">10.20.4.114</td><td>Windows 11 Pro 23H2</td><td class="last-scan-cell"><span class="mono">2026-11-22 06:14</span> <span class="badge badge-scan badge-accent">Scan queued</span></td><td class="mono">6</td><td class="mono">14</td><td class="mono">9</td><td class="mono">58</td></tr>
-                <tr><td class="checkbox-col"><input type="checkbox"></td><td>NW-SRV-DC01</td><td class="mono">10.20.1.10</td><td>Windows Server 2022</td><td class="last-scan-cell"><span class="mono">2026-11-22 05:51</span></td><td class="mono">3</td><td class="mono">11</td><td class="mono">7</td><td class="mono">41</td></tr>
+                <tr><td class="checkbox-col"><input type="checkbox" checked></td><td>NW-LT-014</td><td class="mono">10.20.4.114</td><td>Windows 11 Pro 23H2</td><td class="last-scan-cell"><span class="mono">22/11/2026 06:14</span> <span class="badge badge-scan badge-accent">Scan queued</span></td><td class="mono">6</td><td class="mono">14</td><td class="mono">9</td><td class="mono">58</td></tr>
+                <tr><td class="checkbox-col"><input type="checkbox"></td><td>NW-SRV-DC01</td><td class="mono">10.20.1.10</td><td>Windows Server 2022</td><td class="last-scan-cell"><span class="mono">22/11/2026 05:51</span></td><td class="mono">3</td><td class="mono">11</td><td class="mono">7</td><td class="mono">41</td></tr>
                 <tr><td class="checkbox-col"><input type="checkbox"></td><td>nw-web-01</td><td class="mono">10.20.8.21</td><td>Ubuntu 22.04</td><td class="last-scan-cell"><span class="badge sev-medium badge-stale">12 days ago</span></td><td class="mono">0</td><td class="mono">2</td><td class="mono">2</td><td class="mono">17</td></tr>
             </tbody>
         </table>
@@ -537,8 +537,8 @@ require __DIR__ . '/../src/views/header.php';
         <table class="vuln-table">
             <thead><tr><th>When</th><th>User</th><th>Action</th><th>Target</th><th>IP address</th></tr></thead>
             <tbody>
-                <tr><td class="mono">2026-11-22 09:41</td><td>jsmith</td><td>scan.requested</td><td>NW-LT-014</td><td class="mono">203.0.113.24</td></tr>
-                <tr><td class="mono">2026-11-22 09:12</td><td>jsmith</td><td>auth.login</td><td>—</td><td class="mono">203.0.113.24</td></tr>
+                <tr><td class="mono">22/11/2026 09:41</td><td>jsmith</td><td>scan.requested</td><td>NW-LT-014</td><td class="mono">203.0.113.24</td></tr>
+                <tr><td class="mono">22/11/2026 09:12</td><td>jsmith</td><td>auth.login</td><td>—</td><td class="mono">203.0.113.24</td></tr>
             </tbody>
         </table>
         </div>
