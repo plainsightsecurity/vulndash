@@ -205,3 +205,13 @@ if (!Auth::isAdmin() && !empty($_SESSION['user_id'])) {
 </script>
 <?php endif; ?>
 <main class="site-main<?= !empty($wideLayout) ? ' site-main-wide' : '' ?>">
+<!-- Plainsight Security logo, linking to the company website, at the top of
+     every logged-in page. The asset is a dark-on-white JPEG, so it sits on
+     its own white "plate" (see .site-logo-plate) to look intentional against
+     the dark theme rather than as a bare white rectangle; the plate reads
+     fine on the light theme too. width/height are the image's real pixels
+     (aspect ratio) so the browser reserves space before it loads - CSS caps
+     the displayed height. -->
+<a class="site-logo-plate" href="https://plainsightsecurity.co.uk" target="_blank" rel="noopener">
+    <img class="site-logo" src="/assets/img/logo-full.jpg" alt="Plainsight Security website" width="980" height="588">
+</a>

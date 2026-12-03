@@ -282,22 +282,11 @@ $pageTitle = 'Dashboard';
 require __DIR__ . '/../src/views/header.php';
 ?>
 
-<div class="dashboard-hero">
-    <!-- Plainsight Security logo. The asset is a dark-on-white JPEG, so it
-         sits on its own white "plate" (see .dashboard-logo-plate) to look
-         intentional against the dark theme rather than as a bare white
-         rectangle; the plate reads fine on the light theme too. width/height
-         are the image's real pixels (aspect ratio) so the browser reserves
-         space before it loads - CSS caps the displayed height. -->
-    <a class="dashboard-logo-plate" href="https://plainsightsecurity.co.uk" target="_blank" rel="noopener">
-        <img class="dashboard-logo" src="/assets/img/logo-full.jpg" alt="Plainsight Security website" width="980" height="588">
-    </a>
-    <div class="page-heading dashboard-hero-heading">
-        <h1>Dashboard</h1>
-        <p class="page-subtitle">
-            Current open exposure<?= !$isAdmin ? ' for your assigned assets' : ' across all assets' ?><?= $viewTagId !== null ? ', filtered to one tag' : '' ?>.
-        </p>
-    </div>
+<div class="page-heading">
+    <h1>Dashboard</h1>
+    <p class="page-subtitle">
+        Current open exposure<?= !$isAdmin ? ' for your assigned assets' : ' across all assets' ?><?= $viewTagId !== null ? ', filtered to one tag' : '' ?>.
+    </p>
 </div>
 
 <?php

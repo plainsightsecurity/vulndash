@@ -2182,29 +2182,47 @@ a.stat-card:hover {
 }
 
 /* ------------------------------------------------------------------ */
-/* Dashboard logo hero                                                 */
+/* Site logo plate (every logged-in page, src/views/header.php)        */
 /* ------------------------------------------------------------------ */
 
-/* Logo + page title, side by side on desktop and stacked on narrow
-   screens. The logo asset (logo-full.jpg) is dark artwork on an opaque
-   white background, so it always sits on its own white "plate": that
-   reads as a deliberate branded panel on the dark theme instead of a
-   raw white rectangle bleeding into the page, and still looks correct
-   on the light theme. */
-.dashboard-hero {
-    display: flex;
-    align-items: center;
-    gap: 1.25rem;
-    margin-bottom: 1.75rem;
+/* The logo asset (logo-full.jpg) is dark artwork on an opaque white
+   background, so it always sits on its own white "plate": that reads as a
+   deliberate branded panel on the dark theme instead of a raw white
+   rectangle bleeding into the page, and still looks correct on the light
+   theme. fit-content keeps the link to the plate itself rather than
+   stretching it (and its click target) across the whole row. */
+.site-logo-plate {
+    display: block;
+    width: fit-content;
+    margin-bottom: 1.25rem;
+    background: #ffffff;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    padding: 0.6rem 0.9rem;
+    box-shadow: var(--shadow-card);
+    line-height: 0;
 }
 
-.dashboard-hero-heading { margin-bottom: 0; }
+.site-logo {
+    display: block;
+    height: 56px;
+    width: auto;
+}
 
-/* Plain-English posture summary directly under the hero. It restates figures
+@media (max-width: 640px) {
+    .site-logo { height: 48px; }
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard posture summary                                           */
+/* ------------------------------------------------------------------ */
+
+/* Plain-English posture summary directly under the page heading. It restates figures
    already shown in the stat grid/charts as one readable sentence, so a client
    glancing at the top of the dashboard gets the headline in words. Muted body
    colour with the key counts bolded to --text so the numbers carry; the
-   negative top margin tucks it just beneath the hero's own bottom margin. */
+   negative top margin tucks it just beneath the page heading's own bottom
+   margin. */
 .dashboard-posture {
     margin: -0.75rem 0 1.75rem;
     max-width: 72ch;
@@ -2215,31 +2233,6 @@ a.stat-card:hover {
 .dashboard-posture strong {
     color: var(--text);
     font-weight: 600;
-}
-
-.dashboard-logo-plate {
-    flex-shrink: 0;
-    background: #ffffff;
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius);
-    padding: 0.6rem 0.9rem;
-    box-shadow: var(--shadow-card);
-    line-height: 0;
-}
-
-.dashboard-logo {
-    display: block;
-    height: 56px;
-    width: auto;
-}
-
-@media (max-width: 640px) {
-    .dashboard-hero {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 1rem;
-    }
-    .dashboard-logo { height: 48px; }
 }
 
 /* ------------------------------------------------------------------ */
