@@ -7,6 +7,7 @@ use VulnDash\Lib\AgentInstall;
 use VulnDash\Lib\AuditLog;
 use VulnDash\Lib\AgentUninstallRepository;
 use VulnDash\Lib\Auth;
+use VulnDash\Lib\DuplicateDismissalRepository;
 use VulnDash\Lib\Helpers;
 use VulnDash\Lib\ScanRequestRepository;
 use VulnDash\Lib\StaleAgent;
@@ -202,6 +203,10 @@ foreach ($scanRequests as $req) {
     }
 }
 
+// Possible duplicate groups this account hasn't dismissed, for the link
+// beside the count (public/duplicates.php). Same tag selection as the list.
+$duplicateGroupCount = count(DuplicateDismissalRepository::groupsFor(Auth::userId(), $tagIds, $isAdmin, $viewTagId)['open']);
+
 $flash     = Helpers::getFlash();
 $colspan   = 9;
 $csrfToken = Helpers::csrfToken();
@@ -309,7 +314,8 @@ require __DIR__ . '/../src/views/header.php';
     <noscript><button type="submit" class="btn btn-secondary">Apply</button></noscript>
 </form>
 
-<p class="result-count"><?= number_format($totalCount) ?> asset<?= $totalCount === 1 ? '' : 's' ?></p>
+<p class="result-count"><?= number_format($totalCount) ?> asset<?= $totalCount === 1 ? '' : 's' ?><?php if ($duplicateGroupCount > 0): ?>
+    <a class="dup-link" href="/duplicates"><?= number_format($duplicateGroupCount) ?> possible duplicate<?= $duplicateGroupCount === 1 ? '' : 's' ?> &rarr;</a><?php endif; ?></p>
 
 <?php // The whole table is the bulk-action form. Row checkboxes name
       // asset_ids[]; each button carries its own action, and the confirm

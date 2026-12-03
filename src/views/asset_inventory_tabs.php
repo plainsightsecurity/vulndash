@@ -77,6 +77,9 @@ require __DIR__ . '/asset_heading.php';
             <dt>Processor</dt><dd><?= Helpers::e($cpuText) ?></dd>
             <dt>Memory</dt><dd><?= Helpers::e($memoryText) ?></dd>
             <dt>BIOS</dt><dd><?= Helpers::e(($assetDetail['bios_description'] ?? null) ?: '—') ?></dd>
+            <?php $macAddresses = AgentInventoryRepository::macAddresses($assetIdInt); ?>
+            <dt title="Every network interface the agent reports, virtual ones included">MAC addresses</dt>
+            <dd><?php if ($macAddresses === []): ?>—<?php else: foreach ($macAddresses as $i => $m): ?><?= $i > 0 ? '<br>' : '' ?><span class="mono"><?= Helpers::e($m['mac']) ?></span><?= $m['interface'] !== '' ? ' <span class="muted">' . Helpers::e($m['interface']) . '</span>' : '' ?><?php endforeach; endif; ?></dd>
         </dl>
     </div>
 </div>

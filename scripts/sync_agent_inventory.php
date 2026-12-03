@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 /**
  * Nightly agent inventory sync (2026-11-29): each agent host's agent version,
- * status and last check-in, local account usernames, and installed software
- * (name and version), from Qualys's Host Asset search - shown on the Agent,
+ * status and last check-in, local account usernames, installed software
+ * (name and version) and MAC addresses (2026-12-03, for the Possible
+ * duplicates page), from Qualys's Host Asset search - shown on the Agent,
  * Software and Accounts tabs of an asset's page. Tables and design:
  * database/migrations/2026-11-29-add-agent-inventory.sql.
  *
@@ -99,9 +100,15 @@ try {
         . ($scopeTag !== '' ? ", hosts tagged \"{$scopeTag}\"" : '') . ", {$pageSize} per call.\n");
 
     $writer = new AgentInventoryWriter($pdo);
-    $seen = $written = $unknown = $softwareRows = 0;
+    $seen = $written = $unknown = $softwareRows = $macCount = $hostsWithMacs = 0;
     foreach ($client->fetchAgentInventory($scopeTag, $pageSize) as $host) {
         $seen++;
+        // Counted in a dry run too, so --dry-run shows whether Qualys is
+        // returning MAC addresses at all before anything relies on them.
+        if (!empty($host['mac_addresses'])) {
+            $hostsWithMacs++;
+            $macCount += count($host['mac_addresses']);
+        }
         if ($dryRun) {
             $softwareRows += count($host['software'] ?? []);
             continue;
@@ -118,6 +125,7 @@ try {
     $pruned = $dryRun ? 0 : $writer->pruneOrphanTitles();
 
     fwrite(STDOUT, "Qualys returned {$seen} host(s) in " . count($client->getCallLog()) . " call(s); "
+        . "{$macCount} MAC address(es) on {$hostsWithMacs} host(s); "
         . ($dryRun
             ? "{$softwareRows} software entries in total. Dry run - nothing written.\n"
             : "stored {$written}, skipped {$unknown} not (yet) stored by the host syncs; {$softwareRows} software rows written, {$pruned} unused software title(s) removed.\n"));

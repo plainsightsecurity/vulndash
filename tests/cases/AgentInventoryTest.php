@@ -225,10 +225,35 @@ test('stores the logged-on user and hardware fields, and a run without them keep
         . '</list></processor>';
     [$exit, $out, $requests] = run_inventory_sync([inv_host(101, 5001, null, null, '7.0.0.69', $machine)]);
     eq($exit, 0, $out);
-    ok(str_contains($requests[0], ',lastLoggedOnUser,manufacturer,model,totalMemory,biosDescription,processor.list.HostAssetProcessor.name '), 'fields requested: ' . $requests[0]);
+    ok(str_contains($requests[0], ',lastLoggedOnUser,manufacturer,model,totalMemory,biosDescription,processor.list.HostAssetProcessor.name,'), 'fields requested: ' . $requests[0]);
     $row = fn() => Database::getConnection()->query('SELECT last_logged_on_user, manufacturer, model, cpu_name, cpu_count, total_memory_mb, bios_description FROM assets WHERE id = 1')->fetch(\PDO::FETCH_NUM);
     eq($row(), ['HORIZON\\chris.crowson', 'Dell Inc.', 'OptiPlex_3000', '12th Gen Intel(R) Core(TM) i5-12500', 12, 16073, 'Dell Inc. 1.44.0']);
 
     run_inventory_sync([inv_host(101, 5001, null, null)]);
     eq($row(), ['HORIZON\\chris.crowson', 'Dell Inc.', 'OptiPlex_3000', '12th Gen Intel(R) Core(TM) i5-12500', 12, 16073, 'Dell Inc. 1.44.0'], 'not sent - kept');
+});
+
+test('stores each host\'s MAC addresses once, and keeps them when Qualys sends no interfaces', function () {
+    seed_inventory_assets();
+    $ifs = '<networkInterface><list>'
+        . '<HostAssetInterface><interfaceName>Ethernet</interfaceName><macAddress>3c:7c:3f:11:22:33</macAddress><address>10.0.0.5</address></HostAssetInterface>'
+        . '<HostAssetInterface><interfaceName>Ethernet</interfaceName><macAddress>3C:7C:3F:11:22:33</macAddress><address>fe80::1</address></HostAssetInterface>'
+        . '<HostAssetInterface><interfaceName>Loopback</interfaceName><macAddress></macAddress></HostAssetInterface>'
+        . '<HostAssetInterface><interfaceName>vEthernet (WSL)</interfaceName><macAddress>00-15-5D-AA-BB-CC</macAddress></HostAssetInterface>'
+        . '</list></networkInterface>';
+    [$exit, $out, $requests] = run_inventory_sync([inv_host(101, 5001, [], [], '7.0.0.69', $ifs) . inv_host(102, 5002, [], [])], null, ['--dry-run']);
+    eq($exit, 0, $out);
+    ok(str_contains($out, '2 MAC address(es) on 1 host(s)'), 'dry run reports what Qualys sent: ' . $out);
+    ok(str_contains($requests[0], 'networkInterface.list.HostAssetInterface.macAddress,networkInterface.list.HostAssetInterface.interfaceName'), 'fields asked for');
+    eq((int)Database::getConnection()->query('SELECT COUNT(*) FROM asset_mac_addresses')->fetchColumn(), 0, 'dry run writes nothing');
+
+    run_inventory_sync([inv_host(101, 5001, [], [], '7.0.0.69', $ifs)]);
+    $macs = Database::getConnection()->query('SELECT mac, interface_name FROM asset_mac_addresses WHERE asset_id = 1 ORDER BY mac')->fetchAll(\PDO::FETCH_NUM);
+    eq($macs, [['00155DAABBCC', 'vEthernet (WSL)'], ['3C7C3F112233', 'Ethernet']], 'normalised, one row per MAC, virtual ones stored too');
+
+    run_inventory_sync([inv_host(101, 5001, [], [])]);
+    eq((int)Database::getConnection()->query('SELECT COUNT(*) FROM asset_mac_addresses WHERE asset_id = 1')->fetchColumn(), 2, 'no networkInterface section - kept');
+
+    run_inventory_sync([inv_host(101, 5001, [], [], '7.0.0.69', '<networkInterface><list></list></networkInterface>')]);
+    eq((int)Database::getConnection()->query('SELECT COUNT(*) FROM asset_mac_addresses WHERE asset_id = 1')->fetchColumn(), 0, 'empty section - replaced with nothing');
 });

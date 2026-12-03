@@ -75,7 +75,8 @@ test('picks one host per OS family, makes one unfiltered search, and shows the w
               'biosDescription: Dell Inc. 1.31.0', 'processor.list.HostAssetProcessor.name: Intel(R) Core(TM) i5-1145G7'] as $line) {
         ok(str_contains($out, $line), "field of interest: {$line}\n{$out}");
     }
-    ok(str_contains($out, '* lastLoggedOnUser:'), 'unsynced section marked');
+    ok(str_contains($out, '* name: WIN-01'), 'unsynced section marked');
+    ok(str_contains($out, '  lastLoggedOnUser:'), 'a section the sync now asks for is not marked');
     ok(str_contains($out, '  software:'), 'synced section not marked');
     ok(str_contains($out, 'HostAssetSoftware x 2 (first shown)'), 'list collapsed');
     ok(!str_contains($out, 'Git'), 'only the first list entry printed');

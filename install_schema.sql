@@ -75,6 +75,34 @@ CREATE TABLE `asset_accounts` (
   CONSTRAINT `fk_asset_accounts_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `asset_duplicate_dismissals`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_duplicate_dismissals` (
+  `user_id` int unsigned NOT NULL,
+  `asset_id_low` int unsigned NOT NULL,
+  `asset_id_high` int unsigned NOT NULL,
+  `dismissed_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`,`asset_id_low`,`asset_id_high`),
+  KEY `idx_dup_dismissals_low` (`asset_id_low`),
+  KEY `idx_dup_dismissals_high` (`asset_id_high`),
+  CONSTRAINT `fk_dup_dismissals_high` FOREIGN KEY (`asset_id_high`) REFERENCES `assets` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_dup_dismissals_low` FOREIGN KEY (`asset_id_low`) REFERENCES `assets` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_dup_dismissals_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `asset_mac_addresses`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `asset_mac_addresses` (
+  `asset_id` int unsigned NOT NULL,
+  `mac` char(12) NOT NULL,
+  `interface_name` varchar(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`asset_id`,`mac`),
+  KEY `idx_asset_mac_addresses_mac` (`mac`),
+  CONSTRAINT `fk_asset_mac_addresses_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `asset_software`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;

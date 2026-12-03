@@ -12,7 +12,13 @@
  *
  * Expects in scope: $assetDetail (VulnerabilityRepository::getAssetDetail()),
  * $assetTab (current tab key), $inventoryCounts
- * (AgentInventoryRepository::counts()), $headingNote (subtitle suffix, or '').
+ * (AgentInventoryRepository::counts()), $headingNote (subtitle suffix, or ''),
+ * and the page's $tagIds / $isAdmin, for the "Possible duplicate" badge.
+ *
+ * The badge (2026-12-03) shows when this asset is in a possible duplicate
+ * group the account hasn't marked "Not a duplicate", and links to that group
+ * on public/duplicates.php. Only records sharing a name, serial, UUID or MAC
+ * with this one are read (DuplicateDismissalRepository::groupsFor()'s $near).
  *
  * @var array<string, mixed> $assetDetail
  * @var string $assetTab
@@ -20,7 +26,12 @@
  * @var string $headingNote
  */
 
+use VulnDash\Lib\Auth;
+use VulnDash\Lib\DuplicateDismissalRepository;
 use VulnDash\Lib\Helpers;
+
+$dupGroups = DuplicateDismissalRepository::groupsFor(Auth::userId(), $tagIds, $isAdmin, null, $assetDetail)['open'];
+$dupOthers = $dupGroups !== [] ? count($dupGroups[0]['asset_ids']) - 1 : 0;
 
 $assetTabs = [
     'overview' => 'Overview',
@@ -34,6 +45,9 @@ $assetTabs = [
         <h1><?= Helpers::e($assetDetail['hostname'] ?: $assetDetail['ip_address'] ?: 'Unknown host') ?></h1>
         <p class="page-subtitle">
             <?= Helpers::e($assetDetail['ip_address'] ?: '—') ?><?php if (!empty($assetDetail['os'])): ?> · <?= Helpers::e($assetDetail['os']) ?><?php endif; ?><?= $headingNote !== '' ? ' · ' . Helpers::e($headingNote) : '' ?>
+            <?php if ($dupOthers > 0): ?>
+            <a class="badge badge-warn badge-dup" href="/duplicates?asset_id=<?= (int)$assetDetail['id'] ?>" title="Shares a hardware UUID, serial number, MAC address or hostname with <?= $dupOthers ?> other record<?= $dupOthers === 1 ? '' : 's' ?> - see Possible duplicates">Possible duplicate · <?= $dupOthers ?> other record<?= $dupOthers === 1 ? '' : 's' ?></a>
+            <?php endif; ?>
         </p>
     </div>
     <a class="btn btn-secondary" href="/assets">&larr; Back to assets</a>

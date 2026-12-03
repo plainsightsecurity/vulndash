@@ -190,7 +190,7 @@ require __DIR__ . '/../src/views/header.php';
         <li>Filters set by clicking through from another page (a QID, CVE, category, OS or age band) show as chips above the table. Click the &times; on a chip to remove it.</li>
     </ul>
     <p>Clicking a hostname on the <a href="#assets">Assets</a> page opens this list for just that asset, with a <strong>Host</strong> panel above it: its IP, operating system, last agent report, last boot, when Qualys first saw it, and its serial number and hardware UUID.</p>
-    <p>That page has tabs along the top. <strong>Overview</strong>, the default, is the panel and list described here. <strong>Agent</strong> shows the Qualys agent's version, status and when it last checked in, and the machine itself: the last user to log on, manufacturer, model, processor, memory and BIOS; <strong>Software</strong> lists the installed software and versions, with a search box; <strong>Accounts</strong> lists the local user accounts. Those three are collected from Qualys overnight, and each tab says when it was last refreshed.</p>
+    <p>That page has tabs along the top. <strong>Overview</strong>, the default, is the panel and list described here. <strong>Agent</strong> shows the Qualys agent's version, status and when it last checked in, and the machine itself: the last user to log on, manufacturer, model, processor, memory and BIOS, and its network cards' MAC addresses; <strong>Software</strong> lists the installed software and versions, with a search box; <strong>Accounts</strong> lists the local user accounts. Those three are collected from Qualys overnight, and each tab says when it was last refreshed.</p>
 </section>
 
 <!-- ================================================================== -->
@@ -293,6 +293,9 @@ require __DIR__ . '/../src/views/header.php';
 
     <h3>Scanning on demand</h3>
     <p>Agents scan on their own schedule. To get fresh results sooner (after patching, say), tick the assets and press <strong>Scan selected now</strong>. Requests go to Qualys together, normally within about 10 minutes. On a very busy day they're spread out so there's allowance left for later, and the chip shows when they'll go (for example <span class="badge badge-accent">Scan queued · 14:20</span>). The <span class="badge badge-accent">Scan queued</span> chip changes to <span class="badge badge-accent">Scan requested</span> once sent, and new results appear after the agent has scanned and Qualys has processed them.<?php if ($cooldownMins > 0): ?> Each asset can be scanned on request once every <?= $cooldownMins ?> minutes.<?php endif; ?></p>
+
+    <h3>Possible duplicates</h3>
+    <p>When an agent is reinstalled or a machine is rebuilt, Qualys treats it as a new asset, so the same machine can show twice: the old record stops reporting but keeps its last findings. When that seems to have happened, a <strong>possible duplicates</strong> link appears beside the asset count, and the asset's page shows a <span class="badge badge-warn">Possible duplicate</span> badge. The Possible duplicates page groups records that share a hardware UUID, serial number, MAC address or hostname, says how confident the match is, and shows which record is still reporting. It only ever shows your own assets and changes nothing: if a group isn't really a duplicate, press <strong>Not a duplicate</strong> to stop it showing for you. It comes back if another matching record appears.</p>
 
     <?php if ($canInstall): ?>
     <h3>Installing the agent on a new machine</h3>

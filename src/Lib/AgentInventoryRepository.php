@@ -76,6 +76,28 @@ final class AgentInventoryRepository
         return $stmt->fetchAll(\PDO::FETCH_COLUMN);
     }
 
+    /**
+     * An asset's MAC addresses, as the nightly inventory stored them
+     * (2026-12-03), in display form, with the interface name Qualys gave.
+     *
+     * @return array<int, array{mac: string, interface: string}>
+     */
+    public static function macAddresses(int $assetId): array
+    {
+        $stmt = Database::getConnection()->prepare('SELECT mac, interface_name FROM asset_mac_addresses WHERE asset_id = :asset_id ORDER BY interface_name, mac');
+        $stmt->execute(['asset_id' => $assetId]);
+        return array_map(
+            static fn(array $r): array => ['mac' => self::formatMac((string)$r['mac']), 'interface' => (string)$r['interface_name']],
+            $stmt->fetchAll(\PDO::FETCH_ASSOC)
+        );
+    }
+
+    /** "001A2B3C4D5E" -> "00:1A:2B:3C:4D:5E". */
+    public static function formatMac(string $mac): string
+    {
+        return implode(':', str_split($mac, 2));
+    }
+
     /** "STATUS_ACTIVE" -> "Active": Qualys's agent status codes, readable. */
     public static function agentStatusLabel(?string $status): string
     {

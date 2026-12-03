@@ -1401,12 +1401,19 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      * The hardware fields and lastLoggedOnUser (2026-12-01) were confirmed
      * populated on Windows, macOS and Linux agents with
      * scripts/diagnose_hostasset_fields.php; a few hundred bytes a host.
+     *
+     * The network interfaces' MAC addresses and names (2026-12-03) are for
+     * the Possible duplicates page (DuplicateAssetFinder). Field names are
+     * from Qualys's Host Asset API docs, not yet seen in this subscription's
+     * live data: if they're wrong the section just doesn't come back, and
+     * the writer leaves the stored MACs alone (see inventoryRow()).
      */
     private const INVENTORY_FIELDS = 'id,qwebHostId,agentInfo.agentVersion,agentInfo.status,agentInfo.lastCheckedIn,'
         . 'account.list.HostAssetAccount.username,'
         . 'software.list.HostAssetSoftware.name,software.list.HostAssetSoftware.version,'
         . 'dnsHostName,fqdn,'
-        . 'lastLoggedOnUser,manufacturer,model,totalMemory,biosDescription,processor.list.HostAssetProcessor.name';
+        . 'lastLoggedOnUser,manufacturer,model,totalMemory,biosDescription,processor.list.HostAssetProcessor.name,'
+        . 'networkInterface.list.HostAssetInterface.macAddress,networkInterface.list.HostAssetInterface.interfaceName';
 
     /**
      * Every host carrying $scopeTag with its agent details, local accounts
@@ -1430,6 +1437,9 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
      *   software: list of ['name' => string, 'version' => string], or NULL
      *             when the response has no software section at all
      *   accounts: list of usernames, or NULL likewise
+     *   mac_addresses: list of ['mac' => 12 upper-case hex digits,
+     *             'interface' => string], one per distinct MAC, or NULL
+     *             likewise
      * NULL (section absent) and [] (section present, empty) differ on
      * purpose: the writer replaces stored data only for a section Qualys
      * actually sent.
@@ -1560,6 +1570,22 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
             }
         }
 
+        // One <HostAssetInterface> per address, so an interface with IPv4 and
+        // IPv6 addresses lists its MAC twice - kept once, with the first
+        // interface name seen. An entry with no usable MAC (loopback, some
+        // tunnels) is skipped.
+        $macs = null;
+        if (isset($host->networkInterface)) {
+            $macs = [];
+            foreach ($host->networkInterface->list->HostAssetInterface ?? [] as $if) {
+                $mac = self::normaliseMac((string)($if->macAddress ?? ''));
+                if ($mac !== null && !isset($macs[$mac])) {
+                    $macs[$mac] = ['mac' => $mac, 'interface' => mb_substr(trim((string)($if->interfaceName ?? '')), 0, 255)];
+                }
+            }
+            $macs = array_values($macs);
+        }
+
         // Qualys lists one <HostAssetProcessor> per logical processor, so
         // the count is the thread count and the name repeats; the most
         // common name is kept in case a host ever mixes them.
@@ -1597,7 +1623,15 @@ class QualysApiClient implements \VulnDash\Lib\AgentProvisioningApi
             'fqdn'                  => $this->optionalText($host->fqdn ?? null, 255),
             'software'              => $software,
             'accounts'              => $accounts,
+            'mac_addresses'         => $macs,
         ];
+    }
+
+    /** "00:1A:2B:3C:4D:5E" / "00-1a-2b-3c-4d-5e" / "001A.2B3C.4D5E" -> "001A2B3C4D5E"; NULL if not 12 hex digits. */
+    public static function normaliseMac(string $raw): ?string
+    {
+        $hex = strtoupper(str_replace([':', '-', '.', ' '], '', trim($raw)));
+        return preg_match('/^[0-9A-F]{12}$/', $hex) === 1 ? $hex : null;
     }
 
     /**

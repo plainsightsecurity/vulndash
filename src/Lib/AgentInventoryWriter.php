@@ -5,7 +5,7 @@ namespace VulnDash\Lib;
 
 /**
  * Stores one host's agent inventory - agent details, installed software,
- * local accounts - as scripts/sync_agent_inventory.php receives it from
+ * local accounts, MAC addresses - as scripts/sync_agent_inventory.php receives it from
  * QualysApiClient::fetchAgentInventory(). Tables:
  * database/migrations/2026-11-29-add-agent-inventory.sql.
  *
@@ -87,6 +87,7 @@ final class AgentInventoryWriter
             'title' => $pdo->prepare('INSERT INTO software_titles (name) VALUES (:name) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'),
             'clearSoftware' => $pdo->prepare('DELETE FROM asset_software WHERE asset_id = :asset_id'),
             'clearAccounts' => $pdo->prepare('DELETE FROM asset_accounts WHERE asset_id = :asset_id'),
+            'clearMacs' => $pdo->prepare('DELETE FROM asset_mac_addresses WHERE asset_id = :asset_id'),
         ];
     }
 
@@ -174,6 +175,19 @@ final class AgentInventoryWriter
                     }
                     $this->pdo->prepare('INSERT IGNORE INTO asset_accounts (asset_id, username) VALUES '
                         . implode(',', array_fill(0, count($chunk), '(?,?)')))->execute($params);
+                }
+            }
+
+            // MAC addresses (2026-12-03) - for the Possible duplicates page.
+            if (is_array($host['mac_addresses'] ?? null)) {
+                $this->stmts['clearMacs']->execute(['asset_id' => $assetId]);
+                foreach (array_chunk($host['mac_addresses'], self::INSERT_CHUNK) as $chunk) {
+                    $params = [];
+                    foreach ($chunk as $m) {
+                        array_push($params, $assetId, (string)$m['mac'], mb_substr((string)($m['interface'] ?? ''), 0, 255));
+                    }
+                    $this->pdo->prepare('INSERT IGNORE INTO asset_mac_addresses (asset_id, mac, interface_name) VALUES '
+                        . implode(',', array_fill(0, count($chunk), '(?,?,?)')))->execute($params);
                 }
             }
 

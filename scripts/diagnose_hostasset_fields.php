@@ -49,11 +49,12 @@ const TRUNCATE_AT = 160;
 // Top-level <HostAsset> sections the inventory sync asks for today - kept by
 // hand in step with QualysApiClient::INVENTORY_FIELDS, or the "*" marking
 // will be wrong.
-const SYNCED_SECTIONS = ['id', 'qwebHostId', 'agentInfo', 'account', 'software', 'dnsHostName', 'fqdn'];
+const SYNCED_SECTIONS = ['id', 'qwebHostId', 'agentInfo', 'account', 'software', 'dnsHostName', 'fqdn',
+    'lastLoggedOnUser', 'manufacturer', 'model', 'totalMemory', 'biosDescription', 'processor', 'networkInterface'];
 
 // Matched case-insensitively against each field's full path, so a field
 // with an unexpected name (or nested somewhere unexpected) is still found.
-const FIELDS_OF_INTEREST = '/(logged|manufacturer|model|processor|cpu|memory|bios|serial|uuid|hardware)/i';
+const FIELDS_OF_INTEREST = '/(logged|manufacturer|model|processor|cpu|memory|bios|serial|uuid|hardware|macaddress)/i';
 
 $options = getopt('', ['host-id:', 'out-dir:', 'help']);
 if (isset($options['help'])) {

@@ -21,7 +21,9 @@ What it does:
   severity and CE+ counts), Trends, CE+ Readiness (per-host pass / at risk /
   fail, assessment dates, projections), Assets (on-demand scans, agent
   install command, agent uninstalls; each asset's page has Agent, Software
-  and Accounts tabs from the nightly agent inventory), Vulnerabilities and
+  and Accounts tabs from the nightly agent inventory; Possible duplicates
+  groups records that look like the same machine after an agent reinstall
+  or rebuild - report only), Vulnerabilities and
   detail pages, Top
   fixes, Search, Reports (CSV and PDF), Preferences, and an in-app Guide.
 - **Accounts**: tag-scoped client accounts, client organisations with

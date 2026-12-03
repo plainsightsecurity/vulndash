@@ -76,6 +76,7 @@ $appName = Config::get('app.name') ?? 'Vulnerability Management Dashboard';
             '/vulnerability_detail' => '/vulnerabilities',
             '/report_pdf'           => '/reports',
             '/report_csv'           => '/reports',
+            '/duplicates'           => '/assets',
             '/index'                => '/dashboard',
         ][$navPath] ?? $navPath;
         $accountLinks = [
