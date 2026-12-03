@@ -86,9 +86,20 @@ final class MemoryAlerts
             if ($due) {
                 $why = $low && $swapping ? 'is low on memory and swapping'
                     : ($low ? 'is low on memory' : 'is swapping heavily');
+                // Advice depends on which sign it is (2026-12-03). Swapping with
+                // memory to spare is usually one job reading or writing a lot
+                // while Linux parks idle memory to make room for disk cache -
+                // not a reason to buy a bigger server.
+                $advice = $low
+                    ? ' Pages and syncs will slow down, and if memory runs out MySQL is the first thing Linux stops.'
+                      . ' Check what is using it (ps -eo pid,rss,etime,cmd --sort=-rss | head). If it is the normal load'
+                      . ' rather than one job, the next plan up (4 GB) is the fix, then raising innodb_buffer_pool_size.'
+                    : ' Memory itself is not short, so this is most likely a job reading or writing a lot of data'
+                      . ' (compare the times in sync_log) while Linux moves idle memory to swap to make room.'
+                      . ' Pages may be slower while it lasts. If it recurs at the same times, make that job do less'
+                      . ' or lower vm.swappiness - a bigger plan is only needed if available memory runs low too.';
                 $result['problems'][] = ($state['alerting'] ? 'Still not fixed: the server ' : 'The server ') . $why . ' - ' . $desc
-                    . ' Pages and syncs will slow down, and if memory runs out MySQL is the first thing Linux stops.'
-                    . ' The fix is the next plan up (4 GB), then raising innodb_buffer_pool_size.';
+                    . $advice;
                 $state['alerting'] = true;
                 $state['last_sent'] = $now;
                 $sending = true;

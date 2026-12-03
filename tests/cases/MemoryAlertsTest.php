@@ -35,6 +35,7 @@ test('low memory alerts only after two checks in a row', function () {
     [$r, $mails] = mem_mail(fn () => MA::check($t + 900, false, fake_mem(240), $sw));
     eq(count($mails), 1, 'second low reading: emailed');
     ok(str_contains($r['problems'][0], 'low on memory') && str_contains($r['problems'][0], '240 MB available'), $r['problems'][0]);
+    ok(str_contains($r['problems'][0], 'next plan up (4 GB)') && str_contains($r['problems'][0], 'normal load'), 'low-memory advice keeps the upgrade, after checking the cause');
     ok(MA::isAlerting(), 'alert open');
     eq(mem_mail(fn () => MA::check($t + 1800, false, fake_mem(240), $sw))[1], [], 'not repeated');
     eq(count(mem_mail(fn () => MA::check($t + 25 * 3600, false, fake_mem(240), $sw))[1]), 1, 'reminder after 24h');
@@ -62,6 +63,9 @@ test('active swapping alerts even with memory available; idle swap does not', fu
     [$r, $mails] = mem_mail(fn () => MA::check($base + 1800, false, fake_mem(600, 2500), ['in' => 50000 + 45000, 'out' => 50000 + 45000]));
     eq(count($mails), 1);
     ok(str_contains($r['problems'][0], 'swapping heavily') && str_contains($r['problems'][0], '100 pages/s'), $r['problems'][0]);
+    // Swapping with memory to spare: points at a job, not a bigger plan (2026-12-03).
+    ok(str_contains($r['problems'][0], 'Memory itself is not short') && str_contains($r['problems'][0], 'vm.swappiness'), 'swap-only advice');
+    ok(!str_contains($r['problems'][0], 'next plan up (4 GB) is the fix'), 'no upgrade advice when memory is available');
 });
 
 test('recovers after two clear checks with room to spare, once', function () {

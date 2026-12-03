@@ -242,6 +242,23 @@ test('exploit intel sync: one feed stale while runs still succeed is a warning, 
     ok(count($mails) === 1 && str_contains($r['recoveries'][0], 'Exploit intel sync (CISA KEV + EPSS) is working again'), 'recovery');
 });
 
+test('exploit intel sync: a feed checked and found unchanged counts as fresh', function () {
+    seed_estate();
+    healthy_syncs();
+    log_sync('exploit_intel', 'success', 60, 59);
+    exploit_feeds(30, 1);   // KEV rows last rewritten 30h ago...
+    Database::getConnection()->exec("INSERT INTO sync_state (sync_type, state_json) VALUES ('exploit_intel',
+        JSON_OBJECT('kev_checked_at', DATE_FORMAT(NOW() - INTERVAL 1 HOUR, '%Y-%m-%d %H:%i:%s')))");   // ...but fetched an hour ago, unchanged
+    $byType = array_column(\VulnDash\Lib\SyncStatusRepository::getSyncStatuses(), null, 'sync_type');
+    eq([$byType['exploit_intel']['state'], $byType['exploit_intel']['stale_feeds']], ['healthy', []]);
+
+    // A check that's old itself doesn't help.
+    Database::getConnection()->exec("UPDATE sync_state SET state_json = JSON_OBJECT('kev_checked_at',
+        DATE_FORMAT(NOW() - INTERVAL 20 HOUR, '%Y-%m-%d %H:%i:%s')) WHERE sync_type = 'exploit_intel'");
+    $byType = array_column(\VulnDash\Lib\SyncStatusRepository::getSyncStatuses(), null, 'sync_type');
+    eq(array_column($byType['exploit_intel']['stale_feeds'], 'feed'), ['CISA KEV feed'], 'stale again');
+});
+
 test('exploit intel sync: an empty feed table counts as stale', function () {
     seed_estate();
     log_sync('exploit_intel', 'success', 60, 59);

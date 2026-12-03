@@ -5,10 +5,23 @@ declare(strict_types=1);
 // go every 10 minutes after a quiet spell, steady demand settles to about one
 // send every 90 minutes so the 22-a-day budget lasts the day, and the hard 24h limit
 // still applies on top.
+//
+// Since 2026-12-02 the defaults are a 144-a-day budget with pacing off (no
+// Qualys limit was found on this endpoint), so the pacing tests set the
+// budget they exercise explicitly with pacing_config(); the last test checks
+// the defaults themselves.
 
 use VulnDash\Lib\ApiBudgetAlerts;
 use VulnDash\Lib\Database;
 use VulnDash\Lib\ScanRequestRepository as S;
+
+/** The pacing setup these tests exercise: 22 a day, burst of 6, busy alert at 18. */
+function pacing_config(int $burst = 6): void
+{
+    set_config('qualys.ods_daily_budget', 22);
+    set_config('qualys.ods_burst', $burst);
+    set_config('alerts.ods_busy_calls', 18);
+}
 
 /** Logs on-demand scan calls at the given times (unix seconds). */
 function ods_calls(array $times): void
@@ -39,11 +52,13 @@ function simulate_sends(int $start, int $hours): array
 }
 
 test('quiet: send straight away', function () {
+    pacing_config();
     $w = S::sendWindow();
     eq([$w['next_at'] <= time(), $w['reason'], $w['burst']], [true, 'now', 6]);
 });
 
 test('min gap still batches bursts of clicks', function () {
+    pacing_config();
     $now = time();
     ods_calls([$now - 120]);
     $w = S::sendWindow($now);
@@ -51,6 +66,7 @@ test('min gap still batches bursts of clicks', function () {
 });
 
 test('after the burst, sends are paced to about one every 90 minutes', function () {
+    pacing_config();
     $start = time() - 6 * 3600;
     $sent = simulate_sends($start, 6);
     $gaps = array_map(fn ($a, $b) => ($b - $a) / 60, array_slice($sent, 0, -1), array_slice($sent, 1));
@@ -59,6 +75,7 @@ test('after the burst, sends are paced to about one every 90 minutes', function 
 });
 
 test('steady demand all day never runs out', function () {
+    pacing_config();
     $start = time() - 24 * 3600;
     $sent = simulate_sends($start, 24);
     $lastGap = 0;
@@ -71,7 +88,7 @@ test('steady demand all day never runs out', function () {
 });
 
 test('without pacing the old behaviour returns (budget gone early)', function () {
-    set_config('qualys.ods_burst', 0);
+    pacing_config(0);
     $start = time() - 24 * 3600;
     $sent = simulate_sends($start, 24);
     eq(count($sent), 22);
@@ -80,7 +97,7 @@ test('without pacing the old behaviour returns (budget gone early)', function ()
 });
 
 test('the 24h hard limit still applies', function () {
-    set_config('qualys.ods_burst', 0); // pacing off, so only the hard limit is in play
+    pacing_config(0); // pacing off, so only the hard limit is in play
     $now = time();
     ods_calls(array_map(fn ($i) => $now - 20 * 3600 + $i * 700, range(0, 21))); // 22 calls in the window
     $w = S::sendWindow($now);
@@ -96,6 +113,7 @@ test('describeNextSend wording', function () {
 });
 
 test('admins are emailed once when scans get busy', function () {
+    pacing_config();
     seed_estate();
     $log = tempnam(sys_get_temp_dir(), 'vdmail');
     putenv("VULNDASH_MAIL_LOG=$log");
@@ -113,4 +131,14 @@ test('admins are emailed once when scans get busy', function () {
         putenv('VULNDASH_MAIL_LOG');
         unlink($log);
     }
+});
+
+test('defaults: 144 a day, no pacing - steady demand sends every 10 minutes all day', function () {
+    $w = S::sendWindow();
+    eq([$w['reason'], $w['burst']], ['now', 0]);
+    $start = time() - 24 * 3600;
+    $sent = simulate_sends($start, 24);
+    eq(count($sent), 144, 'every 10-minute slot used');
+    $gaps = array_unique(array_map(fn ($a, $b) => ($b - $a) / 60, array_slice($sent, 0, -1), array_slice($sent, 1)));
+    eq(array_values($gaps), [10], 'always 10 minutes apart');
 });

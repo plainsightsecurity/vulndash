@@ -49,6 +49,17 @@ class SyncStatusRepository
     ];
 
     /**
+     * Since 2026-12-03 the sync doesn't reload a feed that hasn't changed, so
+     * synced_at stops moving while the feed is still being fetched fine. It
+     * records those checks in sync_state 'exploit_intel' under these keys,
+     * and the later of the two counts.
+     */
+    private const EXPLOIT_FEED_CHECK_KEYS = [
+        'cisa_kev'    => 'kev_checked_at',
+        'epss_scores' => 'epss_checked_at',
+    ];
+
+    /**
      * Expected cadence per sync type, in minutes - used only to flag a
      * sync as "overdue" in the UI, not for anything functional. These are
      * config-overridable (sync.knowledge_base_expected_interval_minutes /
@@ -145,9 +156,18 @@ class SyncStatusRepository
             $staleFeeds = [];
             if ($syncType === 'exploit_intel' && $state === 'healthy') {
                 $limit = time() - $expectedMinutes * 60 * self::OVERDUE_MULTIPLIER;
+                $checkStmt = $pdo->prepare("SELECT state_json FROM sync_state WHERE sync_type = 'exploit_intel'");
+                $checkStmt->execute();
+                $checks = json_decode((string)$checkStmt->fetchColumn(), true);
+                $checks = is_array($checks) ? $checks : [];
                 foreach (self::EXPLOIT_FEEDS as $table => $feedLabel) {
                     $last = $pdo->query("SELECT MAX(synced_at) FROM {$table}")->fetchColumn();
                     $last = $last !== false && $last !== null ? (string)$last : null;
+                    // An empty table stays stale whatever the check says.
+                    $checked = $checks[self::EXPLOIT_FEED_CHECK_KEYS[$table]] ?? null;
+                    if ($last !== null && is_string($checked) && strtotime($checked) > strtotime($last)) {
+                        $last = $checked;
+                    }
                     if ($last === null || strtotime($last) < $limit) {
                         $staleFeeds[] = ['feed' => $feedLabel, 'last' => $last];
                     }
