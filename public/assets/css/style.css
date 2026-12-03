@@ -3151,3 +3151,64 @@ a.movement-card .movement-card-hint {
     .dup-group-head { flex-direction: column; }
 }
 .dup-group .nowrap { white-space: nowrap; }
+
+/* UK date fields (public/assets/js/uk-date.js): each <input type="date">
+   becomes a dd/mm/yyyy text box plus a calendar button that opens the
+   native picker. The native input stays in the form, invisible, carrying
+   the ISO value - it sits along the bottom of the box so the picker opens
+   beneath it. Selectors here are two classes deep so they beat contextual
+   rules such as `.field input` and `.activation-id-form input`. */
+.uk-date {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+}
+.uk-date > input.uk-date-text {
+    width: 9.5rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+}
+.uk-date.uk-date-has-btn > input.uk-date-text { padding-right: 2rem; }
+.uk-date > input.uk-date-native {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 1px;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+.uk-date > .uk-date-btn {
+    position: absolute;
+    right: 0.3rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.2rem;
+    background: none;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.uk-date > .uk-date-btn:hover,
+.uk-date > .uk-date-btn:focus-visible { color: var(--text); }
+.uk-date > .uk-date-btn:disabled { cursor: default; opacity: 0.5; }
+.field .uk-date > input.uk-date-text { width: 100%; }
+.readiness-date-form .uk-date > input.uk-date-text {
+    font-size: 0.8rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    padding-left: 0.4rem;
+    background: var(--panel-raised);
+    color: inherit;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+}

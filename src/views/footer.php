@@ -689,5 +689,9 @@
     });
 })();
 </script>
+<!-- Shows every date field as dd/mm/yyyy whatever the browser's locale
+     (a native date input follows the browser, so US-English browsers
+     showed mm/dd/yyyy). Submitted values stay ISO YYYY-MM-DD. -->
+<script src="/assets/js/uk-date.js?v=<?= @filemtime(__DIR__ . '/../../public/assets/js/uk-date.js') ?: time() ?>"></script>
 </body>
 </html>
