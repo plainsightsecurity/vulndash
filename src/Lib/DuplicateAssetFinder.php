@@ -205,6 +205,58 @@ final class DuplicateAssetFinder
         return $groups;
     }
 
+    /** Column keys the duplicates table can sort its rows by (?sort=). */
+    public const MEMBER_SORTS = ['hostname', 'status', 'ip', 'os', 'serial', 'user', 'first_found', 'last_report'];
+
+    /**
+     * Re-orders one group's rows by a column heading on the Possible
+     * duplicates page. Sorts the raw values (UTC DATETIME strings, IPs
+     * numerically), never the formatted text, so dates order correctly
+     * whatever the display format. Empty values sort first ascending, last
+     * descending (as MySQL does). Ties keep the default order: most recently
+     * reporting first. An unknown key returns the rows unchanged.
+     *
+     * @param array<int, array<string, mixed>> $rows a group's members
+     * @return array<int, array<string, mixed>>
+     */
+    public static function sortMembers(array $rows, string $key, string $dir): array
+    {
+        if (!in_array($key, self::MEMBER_SORTS, true)) {
+            return $rows;
+        }
+        $value = static function (array $r) use ($key): array {
+            $text = static fn(mixed $v): string => strtolower(trim((string)($v ?? '')));
+            switch ($key) {
+                case 'hostname':    return [$text($r['hostname'] ?? null)];
+                case 'os':          return [$text($r['os'] ?? null)];
+                case 'serial':      return [$text($r['serial_number'] ?? null)];
+                case 'user':        return [$text($r['last_logged_on_user'] ?? null)];
+                case 'first_found': return [(string)($r['qualys_first_found'] ?? '')];
+                case 'last_report': return [(string)($r['last_scan_date'] ?? '')];
+                case 'ip':
+                    $ip = trim((string)($r['ip_address'] ?? ''));
+                    $packed = $ip !== '' ? @inet_pton($ip) : false;
+                    // IPv4 before IPv6, each in numeric order; unparseable last.
+                    return $packed === false ? [$ip === '' ? 0 : 3, $ip] : [strlen($packed) === 4 ? 1 : 2, $packed];
+                case 'status':
+                    // Reporting, then stale by how long, then never reported.
+                    $stale = $r['stale'] ?? null;
+                    if ($stale === null) {
+                        return [0, 0];
+                    }
+                    return $stale['days'] === null ? [2, 0] : [1, (int)$stale['days']];
+            }
+            return [];
+        };
+        $sign = $dir === 'desc' ? -1 : 1;
+        $indexed = [];
+        foreach (array_values($rows) as $i => $r) {
+            $indexed[] = [$value($r), $i, $r];
+        }
+        usort($indexed, static fn(array $x, array $y): int => (($x[0] <=> $y[0]) * $sign) ?: ($x[1] <=> $y[1]));
+        return array_column($indexed, 2);
+    }
+
     /**
      * Every pair in a group, lower id first - what a "Not a duplicate"
      * dismissal records (DuplicateDismissalRepository).

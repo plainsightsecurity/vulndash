@@ -171,7 +171,7 @@ test('pages: duplicates list, asset badge, assets link, dismiss form - no cross-
     ok(str_contains($page, 'contact Plainsight Security'), 'client without uninstall rights is told who to ask');
 
     $admin = render_page('duplicates.php', '', 'admin');
-    ok(str_contains($admin, 'host-b') && str_contains($admin, 'uninstall its agent from the Assets page'), 'admin sees the cross-tag group');
+    ok(str_contains($admin, 'host-b') && str_contains($admin, 'use Uninstall on its row'), 'admin sees the cross-tag group');
 
     $assets = render_page('assets.php', '', 'client');
     ok(str_contains($assets, '1 possible duplicate'), 'link on the assets page');
@@ -192,4 +192,74 @@ test('pages: duplicates list, asset badge, assets link, dismiss form - no cross-
     ok(!str_contains(render_page('vulnerabilities.php', 'asset_id=4', 'client'), 'Possible duplicate ·'), 'and the badge');
     ok(str_contains(render_page('duplicates.php', 'dismissed=1', 'client'), '>Restore</button>'), 'shown with Restore when asked');
     ok(str_contains(render_page('duplicates.php', '', 'admin'), 'host-a-old'), 'still open for the admin');
+});
+
+test('column sorts order the raw values, not the displayed text', function () {
+    $rows = [
+        dup_asset(1, 'Zeta', 'B-2', null, '2026-11-30 23:00:00') + ['stale' => null],
+        dup_asset(2, 'alpha', null, null, '2026-02-01 09:00:00') + ['stale' => ['days' => 300]],
+        dup_asset(3, 'Mike', 'A-1', null, null) + ['stale' => ['days' => null]],
+        dup_asset(4, 'bravo', 'C-3', null, '2026-12-01 08:00:00') + ['stale' => ['days' => 9]],
+    ];
+    $rows[0]['ip_address'] = '10.0.0.10';
+    $rows[1]['ip_address'] = '10.0.0.9';
+    $rows[2]['ip_address'] = '192.168.1.1';
+    $rows[3]['ip_address'] = 'fe80::1';
+    $rows[0]['qualys_first_found'] = '2026-01-02 00:00:00';
+    $rows[1]['qualys_first_found'] = '2025-12-31 00:00:00';
+    $ids = static fn(array $r): array => array_map('intval', array_column($r, 'id'));
+
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'hostname', 'asc')), [2, 4, 3, 1], 'case-insensitive names');
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'hostname', 'desc')), [1, 3, 4, 2]);
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'last_report', 'asc')), [3, 2, 1, 4], 'never reported first, then by date - 30/11 before 01/12, which text order would get wrong');
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'last_report', 'desc')), [4, 1, 2, 3]);
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'first_found', 'asc')), [3, 4, 2, 1], 'empty first, ties keep their order');
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'ip', 'asc')), [2, 1, 3, 4], 'IPs numerically, IPv6 after IPv4');
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'status', 'asc')), [1, 4, 2, 3], 'reporting, then stalest last, never reported at the end');
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'serial', 'asc')), [2, 3, 1, 4]);
+    eq($ids(DuplicateAssetFinder::sortMembers($rows, 'bogus', 'asc')), [1, 2, 3, 4], 'unknown key leaves the order alone');
+});
+
+test('page: column headings sort the rows in each group', function () {
+    seed_duplicate_estate();
+    $page = render_page('duplicates.php', 'sort=hostname&dir=desc', 'admin');
+    ok(!str_contains($page, 'PHPERR'), $page);
+    ok(str_contains($page, 'class="sort-link" href="?sort=last_report&amp;dir=asc"'), 'sortable headings');
+    ok(str_contains($page, 'Hostname</a> <span class="sort-indicator">&#9660;'), 'current sort marked');
+    $pos = static fn(string $h): int => (int)strpos($page, '>' . $h . '</a></td>');
+    ok($pos('host-b') < $pos('host-a-old') && $pos('host-a-old') < $pos('host-a'), 'rows in descending hostname order');
+    ok(str_contains($page, 'name="sort" value="hostname"'), 'the tag filter keeps the sort');
+});
+
+test('Uninstall: only with rights, never on the most recent record, scope-checked, queued and audited', function () {
+    seed_duplicate_estate();
+    $pdo = Database::getConnection();
+    $queued = static fn(): array => array_map('intval', $pdo->query('SELECT asset_id FROM agent_uninstall_queue ORDER BY asset_id')->fetchAll(\PDO::FETCH_COLUMN));
+
+    $plain = render_page('duplicates.php', '', 'client');
+    ok(!str_contains($plain, 'uninstall_agent'), 'no button without the right');
+    render_page('duplicates.php', '', 'client', 'action=uninstall_agent&asset_id=4');
+    eq($queued(), [], 'a client without the right cannot post one');
+
+    // Session says yes but the database says no (right revoked): refused.
+    render_page('duplicates.php', '', 'client_uninstall', 'action=uninstall_agent&asset_id=4');
+    eq($queued(), [], 'permission is re-read from the database');
+
+    $pdo->exec('UPDATE users SET can_uninstall_agents = 1 WHERE id = 2');
+    $page = render_page('duplicates.php', 'sort=hostname', 'client_uninstall');
+    ok(!str_contains($page, 'PHPERR'), $page);
+    eq(substr_count($page, 'value="uninstall_agent"'), 1, 'one button: the old record, not the most recent one, whatever the sort');
+    ok((bool)preg_match('#name="asset_id" value="4">\s*<button type="submit" name="action" value="uninstall_agent"#', $page), 'on host-a-old');
+    ok(str_contains($page, 'Queue agent uninstall for host-a-old (last report 01\\/01\\/2026'), 'confirm names the record (JSON-escaped slashes)');
+
+    render_page('duplicates.php', '', 'client_uninstall', 'action=uninstall_agent&asset_id=2');
+    eq($queued(), [], "another tenant's asset is never queued");
+
+    render_page('duplicates.php', '', 'client_uninstall', 'action=uninstall_agent&asset_id=4');
+    eq($queued(), [4], 'queued');
+    eq(audit_rows(1)[0][0], 'agent.uninstall_requested');
+    ok(str_contains(render_page('duplicates.php', '', 'client'), 'No possible duplicates found.'), 'the old record leaves the page at once');
+
+    $admin = render_page('duplicates.php', '', 'admin');
+    ok(str_contains($admin, 'host-b') && !str_contains($admin, 'host-a-old'), 'admin: the rest of the group remains');
 });
