@@ -47,6 +47,7 @@ $cases = [
     ['admin',  'password.php',           '',                  'html',  [], []],
     ['admin',  'admin/users.php',        '',                  'html',  ['client'], []],
     ['admin',  'admin/api_usage.php',    '',                  'html',  [], []],
+    ['admin',  'admin/uninstalls.php',   '',                  'html',  ['No uninstall requests yet.', 'href="/admin/uninstalls"'], []],
     ['admin',  'admin/agent_setup.php',  '',                  'html',  ['Agent Setup'], []],
     ['admin',  'guide.php',              '',                  'html',  ['id="admin-users"', 'id="admin-audit"', 'id="admin-api"', 'Custom remediation', 'Uninstalling the agent', 'href="/guide"'], []],
     ['client', 'dashboard.php',          '',                  'html',  [], OTHER_TENANTS],
@@ -94,6 +95,7 @@ $cases = [
     ['admin',  'vulnerabilities.php',    'asset_id=3&tab=software', 'html', ['Not collected yet', 'No software recorded'], []],
     ['admin',  'vulnerabilities.php',    'asset_id=2&tab=accounts', 'html', ['b-only-account'], []],
     ['client', 'admin/api_usage.php',    '',                  '403',   [], []],
+    ['client', 'admin/uninstalls.php',   '',                  '403',   [], []],
     ['client', 'admin/agent_setup.php',  '',                  '403',   [], []],
 ];
 

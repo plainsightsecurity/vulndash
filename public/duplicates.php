@@ -114,7 +114,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'unins
             'target_label' => implode(', ', $r['hostnames']),
             'details'      => ['queued' => $r['queued'], 'hosts' => $r['hostnames'], 'from' => 'duplicates'],
         ]);
-        Helpers::setFlash(implode(', ', $r['hostnames']) . ' queued for agent uninstall. It has been removed from the dashboard and the agent will be uninstalled on the next processing run.');
+        Helpers::setFlash(implode(', ', $r['hostnames']) . ' queued for agent uninstall. It has been removed from the dashboard and the agent will be uninstalled on the next processing run.'
+            . ($isAdmin ? ' Until then you can cancel it from Agent Uninstalls.' : ''));
     } elseif ($r['already_queued'] > 0) {
         Helpers::setFlash('That agent is already queued for uninstall.', 'error');
     } else {

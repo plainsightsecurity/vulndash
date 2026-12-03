@@ -76,7 +76,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'unins
         }
         $parts[] = $r['queued'] . ' agent' . ($r['queued'] === 1 ? '' : 's')
             . ' queued for uninstall (' . $names . '). '
-            . 'They have been removed from the dashboard and will be uninstalled on the next processing run.';
+            . 'They have been removed from the dashboard and will be uninstalled on the next processing run.'
+            . ($isAdmin ? ' Until then you can cancel them from Agent Uninstalls.' : '');
     }
     if ($r['already_queued'] > 0) {
         $parts[] = $r['already_queued'] . ' already queued.';

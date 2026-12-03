@@ -282,8 +282,8 @@ class AgentUninstallRepository
 
     /**
      * Admin queue view: every row, newest first, with the requester's
-     * username joined in. Used by the (future) admin queue page and by
-     * diagnostics.
+     * username joined in. Used by the admin queue page
+     * (public/admin/uninstalls.php) and by diagnostics.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -300,6 +300,26 @@ class AgentUninstallRepository
         );
         $stmt->execute();
         return $stmt->fetchAll();
+    }
+
+    /**
+     * One queue row with the requester's username, or null - for the admin
+     * queue page (public/admin/uninstalls.php) to name what it cancels.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function find(int $id): ?array
+    {
+        $stmt = Database::getConnection()->prepare(
+            'SELECT q.id, q.asset_id, q.qualys_host_id, q.hostname, q.ip_address, q.status, q.requested_at,
+                    u.username AS requested_by_username
+             FROM agent_uninstall_queue q
+             LEFT JOIN users u ON u.id = q.requested_by
+             WHERE q.id = :id'
+        );
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
     }
 
     /**

@@ -83,6 +83,7 @@ class AuditLog
         'finding.unhidden'             => 'Unhid a finding',
         'scan.requested'               => 'Requested on-demand scan',
         'agent.uninstall_requested'    => 'Requested agent uninstall',
+        'agent.uninstall_cancelled'    => 'Cancelled agent uninstall',
         'asset.duplicate_dismissed'    => 'Marked assets as not duplicates',
         'asset.duplicate_restored'     => 'Restored a possible duplicate group',
         'report.exported'              => 'Exported a report',

@@ -263,3 +263,34 @@ test('Uninstall: only with rights, never on the most recent record, scope-checke
     $admin = render_page('duplicates.php', '', 'admin');
     ok(str_contains($admin, 'host-b') && !str_contains($admin, 'host-a-old'), 'admin: the rest of the group remains');
 });
+
+test('Agent Uninstalls: an admin cancels a pending request and the asset comes back; never a claimed one', function () {
+    seed_duplicate_estate();
+    $pdo = Database::getConnection();
+    $pdo->exec('UPDATE users SET can_uninstall_agents = 1 WHERE id = 2');
+    render_page('duplicates.php', '', 'client_uninstall', 'action=uninstall_agent&asset_id=4');
+    $id = (int)$pdo->query('SELECT id FROM agent_uninstall_queue WHERE asset_id = 4')->fetchColumn();
+    ok($id > 0, 'queued');
+
+    $page = render_page('admin/uninstalls.php', '', 'admin');
+    ok(!str_contains($page, 'PHPERR'), $page);
+    ok(str_contains($page, 'host-a-old') && str_contains($page, '>Pending</span>') && str_contains($page, '>client</td>'), 'listed with status and requester');
+    eq(substr_count($page, 'value="cancel"'), 1, 'Cancel on the pending row');
+
+    // A client cannot reach the page, so cannot cancel.
+    render_page('admin/uninstalls.php', '', 'client', "action=cancel&id=$id");
+    eq((int)$pdo->query('SELECT COUNT(*) FROM agent_uninstall_queue')->fetchColumn(), 1, 'client cannot cancel');
+
+    // Claimed by the worker between page load and click: not cancelled.
+    $pdo->exec("UPDATE agent_uninstall_queue SET status = 'processing' WHERE id = $id");
+    ok(!str_contains(render_page('admin/uninstalls.php', '', 'admin'), 'value="cancel"'), 'no Cancel once claimed');
+    render_page('admin/uninstalls.php', '', 'admin', "action=cancel&id=$id");
+    eq((int)$pdo->query('SELECT COUNT(*) FROM agent_uninstall_queue')->fetchColumn(), 1, 'a claimed request is left alone');
+
+    $pdo->exec("UPDATE agent_uninstall_queue SET status = 'pending' WHERE id = $id");
+    render_page('admin/uninstalls.php', '', 'admin', "action=cancel&id=$id");
+    eq((int)$pdo->query('SELECT COUNT(*) FROM agent_uninstall_queue')->fetchColumn(), 0, 'cancelled');
+    $audit = audit_rows(1)[0];
+    eq([$audit[0], $audit[1], $audit[2]], ['agent.uninstall_cancelled', 'admin', 'host-a-old']);
+    ok(str_contains(render_page('duplicates.php', '', 'client'), 'host-a-old'), 'the asset is back on the dashboard');
+});
