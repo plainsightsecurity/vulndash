@@ -2222,10 +2222,11 @@ a.stat-card:hover {
    glancing at the top of the dashboard gets the headline in words. Muted body
    colour with the key counts bolded to --text so the numbers carry; the
    negative top margin tucks it just beneath the page heading's own bottom
-   margin. */
+   margin. No max-width: it's a single summary sentence, not body copy, so it
+   spans the same width as the sync/stat cards below and only wraps when the
+   viewport is genuinely narrow (a 72ch cap used to break it mid-phrase). */
 .dashboard-posture {
     margin: -0.75rem 0 1.75rem;
-    max-width: 72ch;
     font-size: 1rem;
     line-height: 1.55;
     color: var(--text-muted);
