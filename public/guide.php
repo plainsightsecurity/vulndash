@@ -344,7 +344,7 @@ require __DIR__ . '/../src/views/header.php';
     <?php endif; ?>
 
     <?php if ($canInstall): ?>
-    <h3>Installing the agent on a new machine</h3>
+    <h3 id="installing">Installing the agent on a new machine</h3>
     <p>Select your tag from the <strong>Tags</strong> drop-down and an <strong>Install agent</strong> button appears at the top of the Assets page. It gives a one-line install command for Windows and for macOS/Linux, with your organisation's activation ID already built in; press <strong>Copy</strong> and paste it into:</p>
     <ul>
         <li><strong>Windows</strong> - PowerShell opened with <em>Run as administrator</em>. You don't need to be signed in to Windows as an administrator; enter an administrator's username and password when Windows asks.</li>
@@ -357,7 +357,7 @@ require __DIR__ . '/../src/views/header.php';
     <h3 id="uninstalling">Uninstalling the agent</h3>
     <p>Your account can also remove agents from machines that have been retired. Tick them and press <strong>Uninstall agent on selected</strong>, then confirm, or use <strong>Uninstall</strong> on an old record on the Possible duplicates page. They leave the dashboard straight away and the agent is uninstalled on the next processing run, within about 20 minutes. Use this with care: a machine still in use will stop being monitored. <?= $isAdmin
         ? 'Until the processing run picks a request up, you can cancel it from <a href="#admin-uninstalls">Agent Uninstalls</a>.'
-        : 'If you choose the wrong machine, contact Plainsight Security straight away: a request can only be cancelled before the processing run picks it up.' ?></p>
+        : 'If you uninstall the wrong machine, reinstall the agent on it' . ($canInstall ? ' (see <a href="#installing">Installing the agent on a new machine</a>)' : '') . '. It comes back as a new asset once the agent reports.' ?></p>
     <?php endif; ?>
 </section>
 
