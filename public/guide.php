@@ -53,6 +53,7 @@ $sections = [
     'admin-users'     => ['Manage Users', $isAdmin, true],
     'admin-orgs'      => ['Organisations', $isAdmin, true],
     'admin-agent-setup' => ['Agent Setup', $isAdmin, true],
+    'admin-uninstalls' => ['Agent Uninstalls', $isAdmin, true],
     'admin-audit'     => ['Audit Log', $isAdmin, true],
     'admin-api'       => ['API Usage', $isAdmin, true],
 ];
@@ -87,6 +88,7 @@ require __DIR__ . '/../src/views/header.php';
     <ul>
         <li>If two-factor authentication is on for your account, you'll then be asked for the 6-digit code from your authenticator app. Tick <strong>Trust this device for 30 days</strong> to skip the code on that browser for 30 days.</li>
         <li>Forgotten your password? Use <strong>Forgot your password?</strong> on the sign-in page and a reset link is emailed to you.</li>
+        <li>If two-factor authentication isn't on yet, you're asked after signing in whether you'd like to turn it on. <strong>Yes</strong> takes you to set it up (see <a href="#account">Your account</a>); <strong>No</strong> carries on to the dashboard, and you'll be asked again next time you sign in.</li>
         <li>After 5 failed attempts in a row, sign-in is paused for 15 minutes.</li>
     </ul>
     <p>The menu along the top takes you to each page. Your name at the top right opens the account menu (Preferences, Password, Security, this guide and Log out)<?= $isAdmin ? ', plus the admin tools' : '' ?>. The sun/moon button switches between dark and light themes.</p>
@@ -152,7 +154,15 @@ require __DIR__ . '/../src/views/header.php';
     <?php if ($isAdmin): ?>
     <div class="guide-admin-note">
         <span class="badge badge-accent">Admin</span>
-        Admins also see sync status cards above the tag selector, one per Qualys sync job: last success, whether it's running, overdue or failed (with the error), and any QIDs agents have reported that aren't yet in the local knowledge base, with the command to fetch them.
+        Admins also see status cards above the tag selector. Each is green when all is well, amber for a warning and red when something needs action:
+        <ul>
+            <li><strong>One card per sync job</strong> (Qualys host data, knowledge base, exploit intelligence and so on) - last success, whether it's running, overdue, stuck or failed (with the error), and any QIDs agents have reported that aren't yet in the local knowledge base, with the command to fetch them.</li>
+            <li><strong>Server</strong> - how full the fullest disk is, and how much memory is available. <em>Details</em> opens the Server panel on <a href="#admin-api">API Usage</a>.</li>
+            <li><strong>Backups</strong> - whether the nightly backup and the weekly backup check (which includes a test restore) last ran OK.</li>
+            <li><strong>Email delivery</strong> - when email last went out and how many sent or failed in 24 hours. If it's failing, alerts, notifications and password emails aren't going out.</li>
+            <li><strong>Qualys API</strong> - the endpoint closest to its daily limit, how many calls it has left, and how often the host sync is running.</li>
+        </ul>
+        Admins are also emailed when a sync fails, gets stuck or is overdue (and again when it recovers), when a backup or backup check fails, when the server is low on disk space or memory, and when the Qualys API allowance runs low (see <a href="#admin-api">API Usage</a>). The Email delivery card can't email about itself, so check it if alerts go quiet.
     </div>
     <?php endif; ?>
 </section>
@@ -292,10 +302,46 @@ require __DIR__ . '/../src/views/header.php';
     </div>
 
     <h3>Scanning on demand</h3>
-    <p>Agents scan on their own schedule. To get fresh results sooner (after patching, say), tick the assets and press <strong>Scan selected now</strong>. Requests go to Qualys together, normally within about 10 minutes. On a very busy day they're spread out so there's allowance left for later, and the chip shows when they'll go (for example <span class="badge badge-accent">Scan queued · 14:20</span>). The <span class="badge badge-accent">Scan queued</span> chip changes to <span class="badge badge-accent">Scan requested</span> once sent, and new results appear after the agent has scanned and Qualys has processed them.<?php if ($cooldownMins > 0): ?> Each asset can be scanned on request once every <?= $cooldownMins ?> minutes.<?php endif; ?></p>
+    <p>Agents scan on their own schedule. To get fresh results sooner (after patching, say), tick the assets and press <strong>Scan selected now</strong>. Requests go to Qualys together, normally within about 10 minutes. If they have to wait longer, the chip shows when they'll go (for example <span class="badge badge-accent">Scan queued · 14:20</span>). The <span class="badge badge-accent">Scan queued</span> chip changes to <span class="badge badge-accent">Scan requested</span> once sent, and new results appear after the agent has scanned and Qualys has processed them.<?php if ($cooldownMins > 0): ?> Each asset can be scanned on request once every <?= $cooldownMins ?> minutes.<?php endif; ?></p>
 
     <h3>Possible duplicates</h3>
-    <p>When an agent is reinstalled or a machine is rebuilt, Qualys treats it as a new asset, so the same machine can show twice: the old record stops reporting but keeps its last findings. When that seems to have happened, a <strong>possible duplicates</strong> link appears beside the asset count, and the asset's page shows a <span class="badge badge-warn">Possible duplicate</span> badge. The Possible duplicates page groups records that share a hardware UUID, serial number, MAC address or hostname, says how confident the match is, and shows which record is still reporting. It only ever shows your own assets and changes nothing: if a group isn't really a duplicate, press <strong>Not a duplicate</strong> to stop it showing for you. It comes back if another matching record appears.</p>
+    <p>When an agent is reinstalled or a machine is rebuilt, Qualys treats it as a new asset, so the same machine can show twice: the old record stops reporting but keeps its last findings, which inflates your counts. When that seems to have happened, a <strong>possible duplicates</strong> link appears beside the asset count, and the asset's page shows a <span class="badge badge-warn">Possible duplicate</span> badge that opens just that asset's group.</p>
+    <div class="guide-example" inert>
+        <span class="guide-example-label">Example</span>
+        <div class="panel dup-group">
+            <div class="dup-group-head">
+                <div>
+                    <span class="badge badge-danger">High confidence</span>
+                    <ul class="dup-reasons">
+                        <li>Same serial number <span class="mono">5CG1234XYZ</span></li>
+                        <li>Same hostname <span class="mono">NW-LT-014</span></li>
+                    </ul>
+                    <p class="muted dup-explain">At least one of these records has stopped reporting - most likely the agent was reinstalled or the machine rebuilt, and the record that stopped is the old one.</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary">Not a duplicate</button>
+            </div>
+            <div class="table-wrap">
+            <table class="vuln-table">
+                <thead><tr><th>Hostname</th><th>Status</th><th>Serial number</th><th>First found</th><th>Last report</th><?php if ($canUninstall): ?><th></th><?php endif; ?></tr></thead>
+                <tbody>
+                    <tr><td class="nowrap">NW-LT-014</td><td><span class="badge badge-active">Reporting</span> <span class="badge badge-accent">Most recent</span></td><td class="mono">5CG1234XYZ</td><td class="mono">02/11/2026 09:00</td><td class="mono">22/11/2026 06:14</td><?php if ($canUninstall): ?><td></td><?php endif; ?></tr>
+                    <tr><td class="nowrap">NW-LT-014</td><td><span class="badge sev-medium badge-stale">Not reporting · 21 days</span></td><td class="mono">5CG1234XYZ</td><td class="mono">10/01/2024 10:00</td><td class="mono">01/11/2026 08:00</td><?php if ($canUninstall): ?><td><button type="button" class="btn btn-sm btn-danger">Uninstall</button></td><?php endif; ?></tr>
+                </tbody>
+            </table>
+            </div>
+        </div>
+    </div>
+    <ul>
+        <li><strong>Why they match</strong> - records are grouped when they share a hardware UUID, serial number, MAC address or hostname. Values that don't identify a machine (blank BIOS placeholders, virtual and VPN network adapters, default names like <em>localhost</em>) are ignored.</li>
+        <li><strong>Confidence</strong> - <em>High</em> for a shared hardware UUID or serial number (or a shared MAC address and name), <em>Medium</em> for a shared MAC address, or a shared name where one record has stopped reporting, and <em>Low</em> for a shared name with every record still reporting, which could just be two machines with the same name.</li>
+        <li><strong>Which is old</strong> - the record still reporting is marked <span class="badge badge-accent">Most recent</span>; one that has stopped is usually the old one. Click a column heading to sort the records in every group.</li>
+        <li><strong>Not a duplicate</strong> - stops a group showing for you. Like hiding a finding, it only changes your own view. The group comes back if another matching record appears, and <em>Show groups marked not duplicates</em> lets you restore it.</li>
+    </ul>
+    <?php if ($canUninstall): ?>
+    <p>To remove an old record, press <strong>Uninstall</strong> on its row and confirm. It works exactly like <a href="#uninstalling">uninstalling from the Assets list</a>. The most recent record in a group has no Uninstall button, and you're warned if the record you've chosen is still reporting, as it may be a different machine.</p>
+    <?php else: ?>
+    <p>The page only ever shows your own assets and doesn't change them. If an old record needs removing, contact Plainsight Security.</p>
+    <?php endif; ?>
 
     <?php if ($canInstall): ?>
     <h3>Installing the agent on a new machine</h3>
@@ -308,8 +354,10 @@ require __DIR__ . '/../src/views/header.php';
     <?php endif; ?>
 
     <?php if ($canUninstall): ?>
-    <h3>Uninstalling the agent</h3>
-    <p>Your account can also remove agents from machines that have been retired. Tick them and press <strong>Uninstall agent on selected</strong>, then confirm. They leave the dashboard straight away and the agent is uninstalled on the next processing run. Use this with care: it can't be undone from the dashboard, and a machine still in use will stop being monitored.</p>
+    <h3 id="uninstalling">Uninstalling the agent</h3>
+    <p>Your account can also remove agents from machines that have been retired. Tick them and press <strong>Uninstall agent on selected</strong>, then confirm, or use <strong>Uninstall</strong> on an old record on the Possible duplicates page. They leave the dashboard straight away and the agent is uninstalled on the next processing run, within about 20 minutes. Use this with care: a machine still in use will stop being monitored. <?= $isAdmin
+        ? 'Until the processing run picks a request up, you can cancel it from <a href="#admin-uninstalls">Agent Uninstalls</a>.'
+        : 'If you choose the wrong machine, contact Plainsight Security straight away: a request can only be cancelled before the processing run picks it up.' ?></p>
     <?php endif; ?>
 </section>
 
@@ -526,11 +574,20 @@ require __DIR__ . '/../src/views/header.php';
 </section>
 <?php endif; ?>
 
+<?php if ($show['admin-uninstalls']): ?>
+<!-- ================================================================== -->
+<section class="guide-section" id="admin-uninstalls">
+    <h2>Agent Uninstalls <span class="badge badge-accent guide-admin-badge">Admin</span></h2>
+    <p>Account menu &rarr; <strong>Agent Uninstalls</strong>. Every agent uninstall requested from the Assets and Possible duplicates pages, by any account, newest first: the host, who asked and when, and its status - <span class="badge badge-warn">Pending</span>, <span class="badge badge-accent">In progress</span>, <span class="badge badge-active">Uninstalled</span> or <span class="badge badge-danger">Failed</span> (with Qualys's reason in the Note column).</p>
+    <p>The uninstall job runs every 20 minutes. Until it picks a request up, <strong>Cancel</strong> withdraws it: the asset comes straight back to the dashboard and its agent is left alone. Once a request is in progress it's too late, as it may already have reached Qualys. Cancellations are recorded in the Audit Log.</p>
+</section>
+<?php endif; ?>
+
 <?php if ($show['admin-audit']): ?>
 <!-- ================================================================== -->
 <section class="guide-section" id="admin-audit">
     <h2>Audit Log <span class="badge badge-accent guide-admin-badge">Admin</span></h2>
-    <p>Who did what: sign-ins and failures, account security changes, admin actions, hidden findings, scan and uninstall requests, remediation edits and report exports. Filter by user, activity, date range or free text.</p>
+    <p>Who did what: sign-ins and failures, account security changes, admin actions, hidden findings, possible duplicates marked or restored, scan requests, uninstall requests and cancellations, remediation edits and report exports. Filter by user, activity, date range or free text.</p>
     <div class="guide-example" inert>
         <span class="guide-example-label">Example</span>
         <div class="table-wrap">
@@ -552,6 +609,7 @@ require __DIR__ . '/../src/views/header.php';
     <h2>API Usage <span class="badge badge-accent guide-admin-badge">Admin</span></h2>
     <p>Every call the dashboard has made to the Qualys API, counted per request: by API version and endpoint, hour by hour over the last 24 hours, and day by day over the last 30. Use it to check the syncs and on-demand scans are staying inside the subscription's API limits.</p>
     <p>The <strong>Forecast</strong> panel at the top projects each API version's Host Detection and Host List calls per day at the current number of assets, and roughly how many assets would fit at each sync interval. The host sync picks the shortest interval that fits by itself (shown as <em>auto</em>), and admins are emailed when it changes, when the forecast can't fit at all, or when Qualys reports 5 or fewer calls left on an endpoint.</p>
+    <p>The <strong>Server</strong> panel at the bottom (also reached from the Server card on the dashboard) shows how full each disk the dashboard uses is, the size of the largest database tables, and <strong>Performance</strong>: available memory, swap and load, how long each sync takes compared with the week before, and the slowest pages.</p>
 </section>
 <?php endif; ?>
 

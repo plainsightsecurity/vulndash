@@ -3212,3 +3212,6 @@ a.movement-card .movement-card-hint {
     border: 1px solid var(--hairline);
     border-radius: var(--radius);
 }
+.dup-group-head .btn { white-space: nowrap; }
+.guide-content .dup-reasons { padding-left: 0; }
+.guide-content .dup-group .nowrap { white-space: nowrap; }

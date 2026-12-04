@@ -49,7 +49,7 @@ $cases = [
     ['admin',  'admin/api_usage.php',    '',                  'html',  [], []],
     ['admin',  'admin/uninstalls.php',   '',                  'html',  ['No uninstall requests yet.', 'href="/admin/uninstalls"'], []],
     ['admin',  'admin/agent_setup.php',  '',                  'html',  ['Agent Setup'], []],
-    ['admin',  'guide.php',              '',                  'html',  ['id="admin-users"', 'id="admin-audit"', 'id="admin-api"', 'Custom remediation', 'Uninstalling the agent', 'href="/guide"'], []],
+    ['admin',  'guide.php',              '',                  'html',  ['id="admin-users"', 'id="admin-audit"', 'id="admin-api"', 'Custom remediation', 'Uninstalling the agent', 'id="admin-uninstalls"', 'Email delivery', 'href="/guide"'], []],
     ['client', 'dashboard.php',          '',                  'html',  [], OTHER_TENANTS],
     ['client', 'assets.php',             '',                  'html',  ['host-a', 'aria-current="page">Assets</a>'], array_merge(OTHER_TENANTS, ['href="/admin/users"', 'href="/admin/api_usage"'])],
     // Search matches the last logged-on user, backslash included.
@@ -70,7 +70,7 @@ $cases = [
     ['client', 'preferences.php',        '',                  'html',  ['Exploited-vulnerability alerts'], []],
     // Client with no uninstall grant and no activation ID on its tag: the guide
     // must leave out every admin section and both agent sections.
-    ['client', 'guide.php',              '',                  'html',  ['id="dashboard"', 'Scanning on demand', 'the last user to log on, manufacturer, model, processor, memory and BIOS', 'aria-current="page">User guide</a>'], array_merge(OTHER_TENANTS, ['id="admin-', 'href="#admin-', 'guide-admin-note', 'href="/admin/users"', '>Manage Users<', 'Uninstall', 'Install agent', 'Custom remediation', 'sync status'])],
+    ['client', 'guide.php',              '',                  'html',  ['id="dashboard"', 'Scanning on demand', 'Possible duplicates', 'contact Plainsight Security', 'the last user to log on, manufacturer, model, processor, memory and BIOS', 'aria-current="page">User guide</a>'], array_merge(OTHER_TENANTS, ['id="admin-', 'href="#admin-', 'guide-admin-note', 'href="/admin/users"', '>Manage Users<', 'Uninstall', 'Install agent', 'Custom remediation', 'sync status'])],
     ['client', 'admin/users.php',        '',                  '403',   [], []],
     // Admin viewing as client: the client's scope exactly, plus the banner.
     ['admin',  'admin/users.php',        '',                  'html',  ['action="/admin/impersonate"', '>View as</button>'], []],
