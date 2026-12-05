@@ -3216,3 +3216,79 @@ a.movement-card .movement-card-hint {
 .dup-group-head .btn { white-space: nowrap; }
 .guide-content .dup-reasons { padding-left: 0; }
 .guide-content .dup-group .nowrap { white-space: nowrap; }
+
+/* ------------------------------------------------------------------ */
+/* Dashboard: "since you last signed in" banner and CE+ assessment     */
+/* countdown (2026-12-05)                                              */
+/* ------------------------------------------------------------------ */
+
+.since-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.5rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--hairline);
+    border-left: 3px solid var(--signal);
+    border-radius: var(--radius);
+    background: var(--panel);
+}
+.since-banner-label { font-weight: 600; }
+.since-banner-label .muted { font-weight: 400; }
+.since-banner strong { font-family: var(--font-mono); }
+.since-banner-sep { color: var(--text-muted); }
+
+.ce-countdown { margin-bottom: 1.5rem; }
+/* Each item reuses .ce-banner-fail / .ce-banner-pass for its tint. */
+.ce-countdown-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+}
+.ce-countdown-when {
+    display: flex;
+    flex-direction: column;
+    min-width: 7.5rem;
+}
+.ce-countdown-days { font-size: 1.15rem; font-weight: 600; }
+.ce-countdown-date { font-size: 0.8rem; color: var(--text-muted); }
+.ce-countdown-text { flex: 1; }
+.ce-countdown-item .btn { white-space: nowrap; }
+.ce-countdown-more { margin: 0.25rem 0 0; font-size: 0.9rem; }
+@media (max-width: 640px) {
+    .ce-countdown-item { flex-wrap: wrap; }
+}
+
+/* "Mark as patched" (2026-12-05): the awaiting-verification bar on the
+   vulnerability list and an asset's page. */
+.patch-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--hairline);
+    border-left: 3px solid var(--signal);
+    border-radius: var(--radius);
+    background: var(--panel);
+}
+.patch-bar-text { flex: 1; min-width: 18rem; }
+.patch-bar form { margin: 0; }
+.patch-bar-still { flex-basis: 100%; color: var(--text-muted); font-size: 0.9rem; }
+.badge-patched { background: var(--signal-dim); color: var(--signal); }
+/* Mark as patched / clear on the detail page, inline before the hide menu. */
+.patch-mark-form {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin: 0 0.5rem 0.5rem 0;
+    vertical-align: top;
+}
+.patch-mark-host-link { font-size: 0.9rem; }

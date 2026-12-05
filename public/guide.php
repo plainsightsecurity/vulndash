@@ -41,6 +41,7 @@ $sections = [
     'vulnerabilities' => ['Vulnerabilities', true, false],
     'detail'          => ['A single finding', true, false],
     'hiding'          => ['Hiding findings', true, false],
+    'patched'         => ['Marking findings as patched', true, false],
     'assets'          => ['Assets and scans', true, false],
     'ce-readiness'    => ['CE+ Readiness', true, false],
     'trends'          => ['Trends', true, false],
@@ -129,6 +130,28 @@ require __DIR__ . '/../src/views/header.php';
         ?>
     </div>
     <p>The risk score runs from 0 to 100 (higher is worse): <span class="badge sev-low">Low</span> under 25, <span class="badge sev-medium">Medium</span> 25–49, <span class="badge sev-high">High</span> 50–74 and <span class="badge sev-critical">Critical</span> 75 and over. It weighs each open finding by severity, and more heavily if it's known to be exploited. <a href="#top-fixes">Top fixes</a> shows what would bring it down fastest.</p>
+
+    <p>Above the risk score you may see two more things:</p>
+    <div class="guide-example" inert>
+        <span class="guide-example-label">Example</span>
+        <div class="since-banner">
+            <span class="since-banner-label">Since you last signed in <span class="muted">(Tue 01/12/2026 09:14)</span>:</span>
+            <span><strong>6</strong> new findings (2 critical, 1 high)</span> <span class="since-banner-sep">&middot;</span>
+            <span><strong>11</strong> fixed</span> <span class="since-banner-sep">&middot;</span>
+            <span><strong>2</strong> assets stopped reporting</span>
+        </div>
+        <div class="ce-countdown">
+            <div class="ce-countdown-item ce-banner-fail">
+                <div class="ce-countdown-when"><span class="ce-countdown-days mono">23 days</span><span class="ce-countdown-date">Mon 28/12/2026</span></div>
+                <div class="ce-countdown-text"><strong>Northwind</strong>: CE+ assessment in 23 days. <strong class="mono">3</strong> of 48 hosts would fail today, rising to <strong class="mono">5</strong> on the day unless more is patched.</div>
+                <span class="btn btn-sm btn-secondary">What to fix</span>
+            </div>
+        </div>
+    </div>
+    <ul>
+        <li><strong>Since you last signed in</strong> - what has changed since your previous visit: findings that are new to the dashboard, findings fixed, new assets, and assets whose agent has stopped reporting. Click a figure to see those findings or assets. It counts from your previous sign-in, so it stays the same until you sign out and back in.</li>
+        <li><strong>CE+ assessment countdown</strong> - when a Cyber Essentials Plus assessment date is set for your tag, how many days are left, how many hosts would fail if it were today, and how many would fail on the day if nothing more is patched. <strong>What to fix</strong> opens <a href="#ce-readiness">CE+ Readiness</a>, which lists the hosts and findings to deal with. Up to three upcoming assessments are shown, soonest first.</li>
+    </ul>
 
     <p>Below it, the summary cards. Click any card to open the matching list.</p>
     <div class="guide-example" inert>
@@ -277,6 +300,28 @@ require __DIR__ . '/../src/views/header.php';
     </div>
     <p>Hiding is personal: it only changes your own view, never anyone else's. Click the <strong>N hidden</strong> chip on the dashboard or vulnerability list to bring hidden findings back into view (they're marked <span class="badge badge-hidden">Hidden</span>), and again to tuck them away. To undo a hide, open the finding and choose <strong>Unhide finding</strong>.</p>
     <p><strong>Hiding doesn't fix anything.</strong> A hidden finding is still on the machine and still counts on the <a href="#ce-readiness">CE+ Readiness</a> page and in a real assessment.</p>
+</section>
+
+<!-- ================================================================== -->
+<section class="guide-section" id="patched">
+    <h2>Marking findings as patched</h2>
+    <p>When you've patched something, mark it so everyone who can see that machine knows it has been dealt with. Tick the findings in the vulnerability list (or on a machine's own page) and press <strong>Mark selected as patched</strong>, or open a finding and press <strong>Mark as patched</strong>.</p>
+    <div class="guide-example" inert>
+        <span class="guide-example-label">Example</span>
+        <div class="patch-bar">
+            <div class="patch-bar-text"><strong class="mono">5</strong> findings marked as patched are awaiting verification. Qualys confirms them on the agent's next scheduled scan, or ask for a scan now.</div>
+            <span class="btn btn-sm btn-secondary">Verify fixes</span>
+            <div class="patch-bar-still"><strong class="mono">1</strong> still detected after patching - the agent has scanned since it was marked and still finds it. The host may need a restart; then mark it as patched again.</div>
+        </div>
+        <span class="badge badge-patched">Patched · awaiting verification</span>
+        <span class="badge badge-warn">Still detected after patching</span>
+    </div>
+    <ul>
+        <li>A marked finding stays open, and keeps counting, until Qualys confirms it has gone. Then it drops off like any other fix.</li>
+        <li><strong>Verify fixes</strong> asks for one scan of each machine with fixes waiting - one scan checks everything on a machine, however many findings you marked. On a machine's own page it scans just that machine; on the vulnerability list it scans every machine with fixes waiting in your current Tags view. You don't have to use it: the agent's own scheduled scan confirms them too.</li>
+        <li><strong>Still detected after patching</strong> means the agent has scanned since and still finds the problem. Many updates only take effect after a restart, so restart the machine, check the update installed, then mark it as patched again.</li>
+        <li>Marked something by mistake? Select it and press <strong>Clear patched mark</strong>.</li>
+    </ul>
 </section>
 
 <!-- ================================================================== -->

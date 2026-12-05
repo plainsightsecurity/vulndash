@@ -129,6 +129,37 @@ final class CePlusReadiness
         return $next['due']->format('Y-m-d') <= $assessmentDate ? self::FAIL : self::AT_RISK;
     }
 
+    /**
+     * One tag's roll-up - the readiness page's per-tag table and the
+     * dashboard's assessment countdown, so the two can't disagree. Counts
+     * only the tag's assets present in $hosts, which the caller has already
+     * read through its own tag scope, so nothing here widens a client's view.
+     * projected_fail (hosts failing on the assessment day) is null unless
+     * $date is today or later.
+     *
+     * @param array<int, array<string, mixed>> $hosts readiness rows keyed by
+     *        asset id, each with 'status' already set by status()
+     * @param int[] $assetIds the tag's assets (VulnerabilityRepository::getAssetIdsByTag())
+     * @return array{upcoming: bool, hosts: int, fail: int, at_risk: int, pass: int, projected_fail: ?int}
+     */
+    public static function summariseTag(array $hosts, array $assetIds, ?string $date, string $today, ?\DateTimeImmutable $now = null): array
+    {
+        $upcoming = $date !== null && $date >= $today;
+        $s = ['upcoming' => $upcoming, 'hosts' => 0, self::FAIL => 0, self::AT_RISK => 0, self::PASS => 0, 'projected_fail' => null];
+        foreach (array_unique($assetIds) as $aid) {
+            if (!isset($hosts[$aid])) {
+                continue;
+            }
+            $s['hosts']++;
+            $s[$hosts[$aid]['status']]++;
+            if ($upcoming) {
+                $s['projected_fail'] = ($s['projected_fail'] ?? 0)
+                    + (self::projectedStatus($hosts[$aid], (string)$date, $now) === self::FAIL ? 1 : 0);
+            }
+        }
+        return $s;
+    }
+
     public static function label(string $status): string
     {
         return self::LABELS[$status] ?? 'Unknown';

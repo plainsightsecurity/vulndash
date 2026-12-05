@@ -310,6 +310,7 @@ CREATE TABLE `host_detections` (
   KEY `idx_detections_qid` (`qid`),
   KEY `idx_detections_first_found` (`first_found`),
   KEY `idx_detections_last_fixed` (`last_fixed`),
+  KEY `idx_detections_created_at` (`created_at`),
   CONSTRAINT `fk_detections_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_detections_qid` FOREIGN KEY (`qid`) REFERENCES `knowledge_base` (`qid`)
 ) ENGINE=InnoDB AUTO_INCREMENT=907872 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -460,6 +461,22 @@ CREATE TABLE `password_reset_tokens` (
   KEY `idx_password_reset_tokens_expires` (`expires_at`),
   CONSTRAINT `fk_password_reset_tokens_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `patch_claims`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `patch_claims` (
+  `detection_id` bigint unsigned NOT NULL,
+  `asset_id` int unsigned NOT NULL,
+  `marked_by` int unsigned DEFAULT NULL,
+  `marked_at` datetime NOT NULL,
+  PRIMARY KEY (`detection_id`),
+  KEY `idx_patch_claims_asset` (`asset_id`),
+  KEY `fk_patch_claims_user` (`marked_by`),
+  CONSTRAINT `fk_patch_claims_asset` FOREIGN KEY (`asset_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_patch_claims_detection` FOREIGN KEY (`detection_id`) REFERENCES `host_detections` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_patch_claims_user` FOREIGN KEY (`marked_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `qid_exploit`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

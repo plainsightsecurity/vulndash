@@ -126,21 +126,8 @@ $tagSummaries = [];
 foreach ($summaryTags as $tag) {
     $tid = (int)$tag['id'];
     $date = $assessDates[$tid] ?? null;
-    $upcoming = $date !== null && $date >= $today;
-    $s = ['id' => $tid, 'name' => (string)$tag['name'], 'date' => $date, 'upcoming' => $upcoming,
-          'access_until' => $tag['expires_on'] ?? null,
-          'hosts' => 0, 'fail' => 0, 'at_risk' => 0, 'pass' => 0, 'projected_fail' => null];
-    foreach (array_unique($assetIdsByTag[$tid] ?? []) as $aid) {
-        if (!isset($hosts[$aid])) {
-            continue;
-        }
-        $s['hosts']++;
-        $s[$hosts[$aid]['status']]++;
-        if ($upcoming) {
-            $s['projected_fail'] = ($s['projected_fail'] ?? 0)
-                + (CePlusReadiness::projectedStatus($hosts[$aid], $date) === CePlusReadiness::FAIL ? 1 : 0);
-        }
-    }
+    $s = ['id' => $tid, 'name' => (string)$tag['name'], 'date' => $date, 'access_until' => $tag['expires_on'] ?? null]
+        + CePlusReadiness::summariseTag($hosts, $assetIdsByTag[$tid] ?? [], $date, $today);
     if ($s['hosts'] > 0) {
         $tagSummaries[] = $s;
     }

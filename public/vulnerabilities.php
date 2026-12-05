@@ -4,9 +4,12 @@ declare(strict_types=1);
 require_once __DIR__ . '/../src/bootstrap.php';
 
 use VulnDash\Lib\AgentInventoryRepository;
+use VulnDash\Lib\AuditLog;
 use VulnDash\Lib\Auth;
 use VulnDash\Lib\CePlusDeadline;
 use VulnDash\Lib\Helpers;
+use VulnDash\Lib\PatchClaimRepository;
+use VulnDash\Lib\ScanRequestRepository;
 use VulnDash\Lib\UserRepository;
 use VulnDash\Lib\VulnerabilityRepository;
 
@@ -63,6 +66,106 @@ if ($assetId !== null && $assetDetail === null) {
     <p><a class="btn btn-secondary" href="/assets">&larr; Back to assets</a></p>
     <?php
     require __DIR__ . '/../src/views/footer.php';
+    exit;
+}
+
+// ---------------------------------------------------------------------------
+// "Mark as patched" and "Verify fixes" (2026-12-05) - see
+// PatchClaimRepository. Any account may mark or clear findings it can see;
+// marks are shared by everyone who can see the host. Verifying asks for one
+// on-demand scan per host with findings awaiting verification - on an asset's
+// page just that host, on the list every such host in the current Tags view -
+// through ScanRequestRepository::enqueue(), so the usual tag scope, queue
+// dedupe and per-asset cooldown all apply. Post/redirect/get back to the same
+// list, filters kept.
+// ---------------------------------------------------------------------------
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['mark_patched', 'clear_patched', 'verify_fixes'], true)) {
+    $backQuery = $_GET;
+    $back = '/vulnerabilities' . ($backQuery !== [] ? '?' . http_build_query($backQuery) : '');
+
+    if (!Helpers::verifyCsrf($_POST['csrf_token'] ?? null)) {
+        Helpers::setFlash('Your session expired - please try that again.', 'error');
+        header('Location: ' . $back);
+        exit;
+    }
+
+    $action = (string)$_POST['action'];
+
+    if ($action === 'verify_fixes') {
+        $targets = VulnerabilityRepository::getPatchClaimSummary($tagIds, $isAdmin, $effectiveViewTagId, $assetId, true, $userId)['awaiting_asset_ids'];
+        if ($targets === []) {
+            Helpers::setFlash('Nothing is awaiting verification here.', 'error');
+            header('Location: ' . $back);
+            exit;
+        }
+        $r = ScanRequestRepository::enqueue($targets, $userId, $tagIds, $isAdmin);
+        if ($r['queued'] > 0) {
+            AuditLog::record('scan.requested', [
+                'target_type' => 'assets', 'target_label' => implode(', ', array_slice($r['hostnames'], 0, 10)) . (count($r['hostnames']) > 10 ? ', ...' : ''),
+                'details' => ['queued' => $r['queued'], 'hosts' => $r['hostnames'], 'reason' => 'verify fixes'],
+            ]);
+        }
+        $parts = [];
+        if ($r['queued'] > 0) {
+            $names = implode(', ', array_slice($r['hostnames'], 0, 5)) . (count($r['hostnames']) > 5 ? ', …' : '');
+            $parts[] = 'Verification scan requested for ' . $r['queued'] . ' host' . ($r['queued'] === 1 ? '' : 's') . ' (' . $names . '). '
+                . 'It goes to Qualys ' . ScanRequestRepository::describeNextSend(ScanRequestRepository::sendWindow()) . '; '
+                . 'fixed findings drop off once the agent has scanned and Qualys has processed the results.';
+        }
+        if ($r['already_queued'] > 0) {
+            $parts[] = $r['already_queued'] . ' host' . ($r['already_queued'] === 1 ? ' already has' : 's already have') . ' a scan waiting, which will cover ' . ($r['already_queued'] === 1 ? 'it' : 'them') . '.';
+        }
+        if ($r['cooling_down'] > 0) {
+            $waits = [];
+            foreach (array_slice($r['cooldown_until'], 0, 5, true) as $name => $until) {
+                $waits[] = $name . ' from ' . $until;
+            }
+            $parts[] = $r['cooling_down'] . ' skipped - scanned on request within the last ' . $r['cooldown_minutes']
+                . ' minutes, so not yet (' . implode(', ', $waits) . (count($r['cooldown_until']) > 5 ? ', …' : '') . ').';
+        }
+        if ($r['not_permitted'] > 0) {
+            $parts[] = $r['not_permitted'] . ' skipped (outside your access).';
+        }
+        Helpers::setFlash($parts === [] ? 'Nothing to queue.' : implode(' ', $parts), $r['queued'] > 0 || $r['already_queued'] > 0 ? 'success' : 'error');
+        header('Location: ' . $back);
+        exit;
+    }
+
+    $detectionIds = array_map('intval', (array)($_POST['detection_ids'] ?? []));
+    if ($detectionIds === []) {
+        Helpers::setFlash('Select at least one finding first.', 'error');
+        header('Location: ' . $back);
+        exit;
+    }
+
+    if ($action === 'mark_patched') {
+        $r = PatchClaimRepository::mark($detectionIds, $userId, $tagIds, $isAdmin);
+        if ($r['marked'] > 0) {
+            AuditLog::record('finding.marked_patched', [
+                'target_type' => 'assets', 'target_label' => implode(', ', array_slice($r['hostnames'], 0, 10)) . (count($r['hostnames']) > 10 ? ', ...' : ''),
+                'details' => ['findings' => $r['marked'], 'hosts' => count($r['asset_ids'])],
+            ]);
+            $hosts = count($r['asset_ids']);
+            Helpers::setFlash($r['marked'] . ' finding' . ($r['marked'] === 1 ? '' : 's') . ' marked as patched on ' . $hosts . ' host' . ($hosts === 1 ? '' : 's')
+                . '. ' . ($r['marked'] === 1 ? 'It clears' : 'They clear') . ' when the agent next scans and Qualys no longer finds ' . ($r['marked'] === 1 ? 'it' : 'them')
+                . ' - use "Verify fixes" to ask for that scan now.'
+                . ($r['not_permitted'] > 0 ? ' ' . $r['not_permitted'] . ' skipped (no longer open, or outside your access).' : ''));
+        } else {
+            Helpers::setFlash('Nothing marked - those findings are no longer open, or are outside your access.', 'error');
+        }
+    } else {
+        $r = PatchClaimRepository::clear($detectionIds, $tagIds, $isAdmin);
+        if ($r['cleared'] > 0) {
+            AuditLog::record('finding.patched_mark_cleared', [
+                'target_type' => 'findings', 'target_label' => $r['cleared'] . ' finding' . ($r['cleared'] === 1 ? '' : 's'),
+                'details' => ['findings' => $r['cleared']],
+            ]);
+        }
+        Helpers::setFlash($r['cleared'] > 0
+            ? 'Patched mark cleared from ' . $r['cleared'] . ' finding' . ($r['cleared'] === 1 ? '' : 's') . '.'
+            : 'None of the selected findings were marked as patched.', $r['cleared'] > 0 ? 'success' : 'error');
+    }
+    header('Location: ' . $back);
     exit;
 }
 
@@ -127,10 +230,31 @@ $newWithinDays = isset($_GET['new_within_days']) && $_GET['new_within_days'] !==
 $minAgeDays    = isset($_GET['min_age_days']) && $_GET['min_age_days'] !== '' ? max(0, (int)$_GET['min_age_days']) : null;
 $maxAgeDays    = isset($_GET['max_age_days']) && $_GET['max_age_days'] !== '' ? max(0, (int)$_GET['max_age_days']) : null;
 
-$filters = ['severity' => $severity, 'ce_plus_only' => $cePlusOnly, 'ce_overdue_only' => $ceOverdueOnly, 'kev_only' => $kevOnly, 'min_epss' => $minEpss, 'asset_id' => $assetId, 'search' => $search, 'category' => $category, 'os' => $os, 'qid' => $qid, 'cve' => $cve, 'new_within_days' => $newWithinDays, 'min_age_days' => $minAgeDays, 'max_age_days' => $maxAgeDays];
+// "New since you last signed in" - the dashboard banner's link (see
+// VulnerabilityRepository::getChangesSince()). Only a well-formed datetime is
+// accepted; anything else is ignored.
+$seenSince = isset($_GET['seen_since']) && is_string($_GET['seen_since'])
+    && ($seenSinceDt = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $_GET['seen_since'])) !== false
+    && $seenSinceDt->format('Y-m-d H:i:s') === $_GET['seen_since']
+    ? (string)$_GET['seen_since'] : null;
+// Findings marked as patched (PatchClaimRepository): awaiting verification,
+// still detected after patching, or either.
+$patchState = in_array($_GET['patched'] ?? '', [PatchClaimRepository::AWAITING, PatchClaimRepository::STILL_DETECTED, 'any'], true)
+    ? (string)$_GET['patched'] : null;
+
+$filters = ['severity' => $severity, 'ce_plus_only' => $cePlusOnly, 'ce_overdue_only' => $ceOverdueOnly, 'kev_only' => $kevOnly, 'min_epss' => $minEpss, 'asset_id' => $assetId, 'search' => $search, 'category' => $category, 'os' => $os, 'qid' => $qid, 'cve' => $cve, 'new_within_days' => $newWithinDays, 'min_age_days' => $minAgeDays, 'max_age_days' => $maxAgeDays, 'seen_since' => $seenSince, 'patch_state' => $patchState];
 
 $detections  = VulnerabilityRepository::getDetections($tagIds, $isAdmin, $filters, $page, $perPage, $effectiveViewTagId, $sort, $dir, $showHidden, $userId);
 $totalCount  = VulnerabilityRepository::getDetectionsCount($tagIds, $isAdmin, $filters, $effectiveViewTagId, $showHidden, $userId);
+
+// Patched marks on this page's rows, and the awaiting-verification bar's
+// figures for the same scope (pinned to the asset on an asset's page).
+$patchStates = PatchClaimRepository::statesFor(array_column($detections, 'id'));
+$patchSummary = VulnerabilityRepository::getPatchClaimSummary($tagIds, $isAdmin, $effectiveViewTagId, $assetId, $showHidden, $userId);
+// The host's latest scan request, so its page can say one is on the way.
+$assetScanRequest = $assetDetail !== null ? (ScanRequestRepository::latestForAssets([(int)$assetDetail['id']])[(int)$assetDetail['id']] ?? null) : null;
+$csrfToken = Helpers::csrfToken();
+$flash = Helpers::getFlash();
 
 // Chip number for this scope (this account's own hides only). Uses the same
 // tag scope as the list (the effective one, which pins to a single asset
@@ -162,6 +286,10 @@ require __DIR__ . '/../src/views/header.php';
     <h1>Vulnerabilities</h1>
     <p class="page-subtitle">Showing open findings only (fixed items are excluded).</p>
 </div>
+<?php endif; ?>
+
+<?php if ($flash): ?>
+<div class="flash flash-<?= Helpers::e($flash['type']) ?>"><?= Helpers::e($flash['message']) ?></div>
 <?php endif; ?>
 
 <form method="get" class="filter-bar">
@@ -283,8 +411,25 @@ if ($newWithinDays !== null) {
     $ageChipLabel = 'Age: over ' . max(0, $minAgeDays - 1) . ' days';
 }
 ?>
-<?php if ($category !== null || $os !== null || $qid !== null || $cve !== null || $ageChipLabel !== null || $kevOnly || $minEpss !== null): ?>
+<?php if ($category !== null || $os !== null || $qid !== null || $cve !== null || $ageChipLabel !== null || $kevOnly || $minEpss !== null || $seenSince !== null || $patchState !== null): ?>
 <p class="active-filter-chips">
+    <?php if ($seenSince !== null):
+        $clearSeenQuery = $_GET;
+        unset($clearSeenQuery['seen_since'], $clearSeenQuery['page']);
+    ?>
+    <span class="filter-chip">New since <?= Helpers::e(Helpers::displayDateTime($seenSince, 'd/m/Y H:i')) ?> <a href="?<?= Helpers::e(http_build_query($clearSeenQuery)) ?>" aria-label="Clear new-since filter" title="Clear new-since filter">&times;</a></span>
+    <?php endif; ?>
+    <?php if ($patchState !== null):
+        $clearPatchQuery = $_GET;
+        unset($clearPatchQuery['patched'], $clearPatchQuery['page']);
+        $patchChipLabel = match ($patchState) {
+            PatchClaimRepository::AWAITING       => 'Patched, awaiting verification',
+            PatchClaimRepository::STILL_DETECTED => 'Still detected after patching',
+            default                              => 'Marked as patched',
+        };
+    ?>
+    <span class="filter-chip"><?= Helpers::e($patchChipLabel) ?> <a href="?<?= Helpers::e(http_build_query($clearPatchQuery)) ?>" aria-label="Clear patched filter" title="Clear patched filter">&times;</a></span>
+    <?php endif; ?>
     <?php if ($qid !== null):
         $clearQidQuery = $_GET;
         unset($clearQidQuery['qid'], $clearQidQuery['page']);
@@ -332,10 +477,69 @@ if ($newWithinDays !== null) {
 </p>
 <?php endif; ?>
 
+<?php
+// Awaiting-verification bar (see PatchClaimRepository): how many findings in
+// this scope are marked as patched, and the "Verify fixes" button - one scan
+// per host, never per finding.
+if ($patchSummary['awaiting'] > 0 || $patchSummary['still_detected'] > 0):
+    $awaitingHosts = count($patchSummary['awaiting_asset_ids']);
+    $patchListHref = static function (string $state) use ($assetId): string {
+        $q = $_GET;
+        unset($q['page'], $q['seen_since']);
+        $q['patched'] = $state;
+        if ($assetId !== null) {
+            $q['asset_id'] = $assetId;
+        }
+        return '?' . http_build_query($q);
+    };
+?>
+<div class="patch-bar">
+    <?php if ($patchSummary['awaiting'] > 0): ?>
+    <div class="patch-bar-text">
+        <a href="<?= Helpers::e($patchListHref(PatchClaimRepository::AWAITING)) ?>"><strong class="mono"><?= number_format($patchSummary['awaiting']) ?></strong> finding<?= $patchSummary['awaiting'] === 1 ? '' : 's' ?> marked as patched</a>
+        <?= $patchSummary['awaiting'] === 1 ? 'is' : 'are' ?> awaiting verification<?= $assetDetail ? '' : ' on ' . number_format($awaitingHosts) . ' host' . ($awaitingHosts === 1 ? '' : 's') ?>.
+        <?php if ($assetScanRequest !== null && in_array($assetScanRequest['status'], ['pending', 'processing'], true)): ?>
+        A scan of this host was requested at <?= Helpers::e(Helpers::displayDateTime($assetScanRequest['requested_at'], 'H:i')) ?> and goes to Qualys <?= Helpers::e(ScanRequestRepository::describeNextSend(ScanRequestRepository::sendWindow())) ?>.
+        <?php elseif ($assetScanRequest !== null && $assetScanRequest['status'] === 'sent'): ?>
+        A scan was sent to Qualys at <?= Helpers::e(Helpers::displayDateTime((string)$assetScanRequest['processed_at'], 'H:i')) ?> - fixed findings drop off once the agent has scanned and Qualys has processed the results.
+        <?php else: ?>
+        Qualys confirms them on the agent's next scheduled scan, or ask for a scan now.
+        <?php endif; ?>
+    </div>
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="<?= Helpers::e($csrfToken) ?>">
+        <button type="submit" name="action" value="verify_fixes" class="btn btn-sm btn-secondary"
+                onclick="return confirm(<?= Helpers::e(json_encode($assetDetail
+                    ? 'Request an on-demand scan of this host to check the fixes marked as patched?'
+                    : 'Request an on-demand scan of ' . $awaitingHosts . ' host' . ($awaitingHosts === 1 ? '' : 's') . ' to check the fixes marked as patched? One scan per host covers every fix on it.')) ?>)">Verify fixes<?= $assetDetail ? '' : ' on ' . number_format($awaitingHosts) . ' host' . ($awaitingHosts === 1 ? '' : 's') ?></button>
+    </form>
+    <?php endif; ?>
+    <?php if ($patchSummary['still_detected'] > 0): ?>
+    <div class="patch-bar-still">
+        <a href="<?= Helpers::e($patchListHref(PatchClaimRepository::STILL_DETECTED)) ?>"><strong class="mono"><?= number_format($patchSummary['still_detected']) ?></strong> still detected after patching</a>
+        - the agent has scanned since <?= $patchSummary['still_detected'] === 1 ? 'it was' : 'they were' ?> marked and still finds <?= $patchSummary['still_detected'] === 1 ? 'it' : 'them' ?>. The host may need a restart; then mark <?= $patchSummary['still_detected'] === 1 ? 'it' : 'them' ?> as patched again.
+    </div>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
+<?php // The table is the "Mark as patched" form: row checkboxes name
+      // detection_ids[], and each button carries its own action. ?>
+<form method="post" id="patch-form" onsubmit="return confirmPatchAction(this, event.submitter);">
+<input type="hidden" name="csrf_token" value="<?= Helpers::e($csrfToken) ?>">
+<?php if (!empty($detections)): ?>
+<div class="bulk-actions">
+    <button type="submit" name="action" value="mark_patched" class="btn btn-sm btn-secondary">Mark selected as patched</button>
+    <button type="submit" name="action" value="clear_patched" class="btn btn-sm btn-secondary">Clear patched mark</button>
+    <span class="bulk-hint checkbox-hint">Patched something? Mark it here so everyone who can see the host knows, then use "Verify fixes" to ask for a scan. It stays open until Qualys confirms it's gone.</span>
+</div>
+<?php endif; ?>
+
 <div class="table-wrap">
 <table class="vuln-table">
     <thead>
         <tr>
+            <th class="checkbox-col"><input type="checkbox" id="select-all-findings" aria-label="Select all findings on this page"></th>
             <?php if (!$assetDetail): ?><th><?= Helpers::sortLink('Asset', 'asset', $sort, $dir) ?></th><?php endif; ?>
             <th><?= Helpers::sortLink('QID', 'qid', $sort, $dir) ?></th>
             <th><?= Helpers::sortLink('Title', 'title', $sort, $dir) ?></th>
@@ -350,17 +554,21 @@ if ($newWithinDays !== null) {
     </thead>
     <tbody>
         <?php if (empty($detections)): ?>
-        <tr class="empty-row"><td colspan="<?= $assetDetail ? 9 : 10 ?>">No vulnerabilities match the current filters.</td></tr>
+        <tr class="empty-row"><td colspan="<?= $assetDetail ? 10 : 11 ?>">No vulnerabilities match the current filters.</td></tr>
         <?php else: foreach ($detections as $row):
             $ceDeadline = CePlusDeadline::forRow($row);
         ?>
         <tr class="<?= Helpers::severityCssClass((int)$row['severity_level']) ?>-row">
+            <td class="checkbox-col"><input type="checkbox" class="finding-select" name="detection_ids[]" value="<?= (int)$row['id'] ?>" aria-label="Select QID <?= (int)$row['qid'] ?> on <?= Helpers::e($row['hostname'] ?: $row['ip_address']) ?>"></td>
             <?php if (!$assetDetail): ?><td><?= Helpers::e($row['hostname'] ?: $row['ip_address']) ?></td><?php endif; ?>
             <td class="mono"><?= (int)$row['qid'] ?></td>
             <td>
                 <a href="/vulnerability_detail?id=<?= (int)$row['id'] ?>"><?= Helpers::e($row['title']) ?></a>
                 <?php if (!empty($row['is_kev'])): ?>
                 <span class="badge badge-kev" title="On the CISA Known Exploited Vulnerabilities catalogue — confirmed exploited in the wild<?= !empty($row['kev_ransomware']) ? '; linked to known ransomware campaigns' : '' ?>">KEV</span>
+                <?php endif; ?>
+                <?php if (isset($patchStates[(int)$row['id']])): $claim = $patchStates[(int)$row['id']]; ?>
+                <span class="badge <?= $claim['state'] === PatchClaimRepository::STILL_DETECTED ? 'badge-warn' : 'badge-patched' ?>" title="<?= Helpers::e(PatchClaimRepository::tooltip($claim)) ?>"><?= Helpers::e(PatchClaimRepository::label($claim['state'])) ?></span>
                 <?php endif; ?>
                 <?php if (($row['detection_type'] ?? null) === 'Potential'): ?>
                 <span class="badge badge-potential" title="Qualys flagged this as a potential finding it could not fully confirm">Potential</span>
@@ -385,6 +593,7 @@ if ($newWithinDays !== null) {
     </tbody>
 </table>
 </div>
+</form>
 
 <?php if ($totalPages > 1): ?>
 <nav class="pagination" aria-label="Pagination">
@@ -396,5 +605,25 @@ if ($newWithinDays !== null) {
     <?php endfor; ?>
 </nav>
 <?php endif; ?>
+
+<script>
+(function () {
+    var master = document.getElementById('select-all-findings');
+    if (!master) return;
+    master.addEventListener('change', function () {
+        document.querySelectorAll('.finding-select').forEach(function (cb) { cb.checked = master.checked; });
+    });
+})();
+
+// Blocks an empty submit; a mark needs no confirmation (it's undone with
+// "Clear patched mark"), so only the count is checked.
+function confirmPatchAction(form, submitter) {
+    if (form.querySelectorAll('.finding-select:checked').length === 0) {
+        alert('Select at least one finding first.');
+        return false;
+    }
+    return true;
+}
+</script>
 
 <?php require __DIR__ . '/../src/views/footer.php'; ?>

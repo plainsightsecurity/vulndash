@@ -284,9 +284,18 @@ class Auth
      */
     private static function finalizeLogin(\PDO $pdo, array $user): void
     {
+        // The sign-in before this one, read before it's overwritten: the
+        // dashboard's "since you last signed in" banner counts from it
+        // (public/dashboard.php). Kept for the whole session so the banner doesn't
+        // reset on every page load. Null on a first sign-in - no banner.
+        $prev = $pdo->prepare('SELECT last_login_at FROM users WHERE id = :id');
+        $prev->execute(['id' => $user['id']]);
+        $previousLoginAt = $prev->fetchColumn();
+
         $pdo->prepare('UPDATE users SET last_login_at = NOW() WHERE id = :id')->execute(['id' => $user['id']]);
 
         self::rotateSession();
+        $_SESSION['previous_login_at'] = is_string($previousLoginAt) ? $previousLoginAt : null;
         $_SESSION['user_id']  = (int)$user['id'];
         $_SESSION['username'] = $user['username'];
         $_SESSION['is_admin'] = (bool)$user['is_admin'];
@@ -546,6 +555,7 @@ class Auth
             // to admin lands where they left off.
             'view_tag_id'   => $_SESSION['view_tag_id'] ?? null,
             'show_hidden'   => $_SESSION['show_hidden'] ?? null,
+            'previous_login_at' => $_SESSION['previous_login_at'] ?? null,
             'started_at'    => time(),
         ];
 
@@ -571,6 +581,9 @@ class Auth
             unset($_SESSION['view_tag_id']);
         }
         unset($_SESSION['show_hidden']);
+        // The client's own most recent sign-in, so the "since you last signed
+        // in" banner shows roughly what they'd have seen on their last visit.
+        $_SESSION['previous_login_at'] = $target['last_login_at'] ?? null;
     }
 
     /**
@@ -597,7 +610,7 @@ class Auth
         $_SESSION['is_admin']      = true;
         $_SESSION['tag_ids']       = [];
         unset($_SESSION['is_org_admin'], $_SESSION['organisation_id']);
-        foreach (['view_tag_id', 'show_hidden'] as $k) {
+        foreach (['view_tag_id', 'show_hidden', 'previous_login_at'] as $k) {
             if ($imp[$k] !== null) {
                 $_SESSION[$k] = $imp[$k];
             } else {
@@ -643,6 +656,7 @@ class Auth
             'session_epoch' => (int)($imp['session_epoch'] ?? 0),
             'view_tag_id'   => isset($imp['view_tag_id']) ? (int)$imp['view_tag_id'] : null,
             'show_hidden'   => isset($imp['show_hidden']) ? (bool)$imp['show_hidden'] : null,
+            'previous_login_at' => isset($imp['previous_login_at']) && is_string($imp['previous_login_at']) ? $imp['previous_login_at'] : null,
             'started_at'    => (int)($imp['started_at'] ?? time()),
         ];
     }

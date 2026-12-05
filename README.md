@@ -18,13 +18,15 @@ What it does:
 
 - **Client views, scoped by tag** (fail-closed in
   `VulnerabilityRepository::buildTagScopeJoin()`): Dashboard (risk score,
-  severity and CE+ counts), Trends, CE+ Readiness (per-host pass / at risk /
+  severity and CE+ counts, what's changed since the last sign-in, and a
+  countdown to each upcoming CE+ assessment), Trends, CE+ Readiness (per-host pass / at risk /
   fail, assessment dates, projections), Assets (on-demand scans, agent
   install command, agent uninstalls; each asset's page has Agent, Software
   and Accounts tabs from the nightly agent inventory; Possible duplicates
   groups records that look like the same machine after an agent reinstall
   or rebuild - report only), Vulnerabilities and
-  detail pages, Top
+  detail pages (findings can be marked as patched, shared with everyone
+  who sees the host, and verified with one on-demand scan per host), Top
   fixes, Search, Reports (CSV and PDF), Preferences, and an in-app Guide.
 - **Accounts**: tag-scoped client accounts, client organisations with
   delegated organisation admins and user limits, CSV bulk import, TOTP

@@ -58,5 +58,11 @@ if ($role === 'admin') {
                                      'show_hidden' => null, 'started_at' => time()]];
 }
 
+// The previous sign-in the dashboard's "since you last signed in" banner
+// counts from (Auth::finalizeLogin() sets it on a real sign-in).
+if (getenv('VD_PREVIOUS_LOGIN') !== false && isset($_SESSION['user_id'])) {
+    $_SESSION['previous_login_at'] = (string)getenv('VD_PREVIOUS_LOGIN');
+}
+
 chdir(dirname(__DIR__ . '/../public/' . $page));
 require __DIR__ . '/../public/' . $page;

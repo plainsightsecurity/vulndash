@@ -81,6 +81,8 @@ class AuditLog
         'admin.impersonation_ended'    => 'Stopped viewing as account',
         'finding.hidden'               => 'Hid a finding',
         'finding.unhidden'             => 'Unhid a finding',
+        'finding.marked_patched'       => 'Marked findings as patched',
+        'finding.patched_mark_cleared' => 'Cleared a patched mark',
         'scan.requested'               => 'Requested on-demand scan',
         'agent.uninstall_requested'    => 'Requested agent uninstall',
         'agent.uninstall_cancelled'    => 'Cancelled agent uninstall',

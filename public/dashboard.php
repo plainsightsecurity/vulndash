@@ -5,6 +5,7 @@ require_once __DIR__ . '/../src/bootstrap.php';
 
 use VulnDash\Lib\Auth;
 use VulnDash\Lib\CePlusDeadline;
+use VulnDash\Lib\CePlusReadiness;
 use VulnDash\Lib\ApiHeadroom;
 use VulnDash\Lib\Helpers;
 use VulnDash\Lib\MailDelivery;
@@ -79,6 +80,57 @@ $vulnHistory    = VulnerabilityRepository::getVulnHistory($tagIds, $isAdmin, $vi
 // Same tag scope as every chart above, so this table re-scopes in lockstep
 // with the Tags dropdown - see VulnerabilityRepository::getTopVulnerabilities().
 $topVulns       = VulnerabilityRepository::getTopVulnerabilities($tagIds, $isAdmin, $viewTagId, 10, $showHidden, $userId);
+
+// "Since you last signed in" banner (2026-12-05): what changed in this scope
+// since the account's previous sign-in, captured by Auth::finalizeLogin() and
+// kept for the whole session, so refreshing doesn't reset it. Null on a first
+// sign-in, or a session from before this was added - no banner then. Hides
+// follow the reveal toggle like the cards. See
+// VulnerabilityRepository::getChangesSince() for what each figure counts.
+$previousLoginAt = $_SESSION['previous_login_at'] ?? null;
+if (!is_string($previousLoginAt) || \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $previousLoginAt) === false) {
+    $previousLoginAt = null;
+}
+$changesSince = $previousLoginAt !== null
+    ? VulnerabilityRepository::getChangesSince($tagIds, $isAdmin, $viewTagId, $previousLoginAt, $showHidden, $userId)
+    : null;
+
+// CE+ assessment countdown (2026-12-05): tags in view with an assessment
+// date today or later, soonest first, at most three (decision 2026-12-05) -
+// the rest are on CE+ Readiness. Figures come from CePlusReadiness, the same
+// as that page's per-tag table: hosts failing today, and hosts that would
+// fail on the day if nothing more is patched. Readiness ignores hides (the
+// assessor sees what Qualys sees). The per-host read only runs when some tag
+// in view has an upcoming date.
+$countdownTags = $viewTagId !== null
+    ? array_values(array_filter($availableTags, static fn(array $t): bool => (int)$t['id'] === $viewTagId))
+    : $availableTags;
+$todayUk = CePlusReadiness::todayUk();
+$upcomingAssessments = array_filter(
+    UserRepository::getCeAssessmentDates(array_map('intval', array_column($countdownTags, 'id'))),
+    static fn(?string $d): bool => $d !== null && $d >= $todayUk
+);
+$ceCountdown = [];
+$ceCountdownMore = 0;
+if ($upcomingAssessments !== []) {
+    $readinessHosts = [];
+    foreach (VulnerabilityRepository::getCePlusReadinessHosts($tagIds, $isAdmin, $viewTagId, $userId) as $row) {
+        $row['status'] = CePlusReadiness::status($row);
+        $readinessHosts[(int)$row['id']] = $row;
+    }
+    $countdownAssetIds = VulnerabilityRepository::getAssetIdsByTag(array_keys($upcomingAssessments));
+    $countdownNames = array_column($countdownTags, 'name', 'id');
+    foreach ($upcomingAssessments as $tid => $date) {
+        $s = CePlusReadiness::summariseTag($readinessHosts, $countdownAssetIds[$tid] ?? [], $date, $todayUk);
+        if ($s['hosts'] > 0) {
+            $ceCountdown[] = ['id' => (int)$tid, 'name' => (string)($countdownNames[$tid] ?? ''), 'date' => $date,
+                              'days' => CePlusReadiness::daysUntil($date)] + $s;
+        }
+    }
+    usort($ceCountdown, static fn(array $a, array $b): int => [$a['date'], strtolower($a['name'])] <=> [$b['date'], strtolower($b['name'])]);
+    $ceCountdownMore = max(0, count($ceCountdown) - 3);
+    $ceCountdown = array_slice($ceCountdown, 0, 3);
+}
 
 // Whatever's currently selected in the Tags dropdown needs to carry
 // forward onto every chart's click-through link below, so clicking a
@@ -560,6 +612,70 @@ if ($canManageHidden && ($hiddenCount > 0 || $showHidden)):
             <?php endif; ?>
         </span>
     </a>
+</div>
+<?php endif; ?>
+
+<?php if ($changesSince !== null):
+    $sinceParts = [];
+    $sinceQuery = $tagQuery;
+    if ($changesSince['new'] > 0) {
+        $sevBits = [];
+        if ($changesSince['new_critical'] > 0) { $sevBits[] = number_format($changesSince['new_critical']) . ' critical'; }
+        if ($changesSince['new_high'] > 0) { $sevBits[] = number_format($changesSince['new_high']) . ' high'; }
+        $sinceParts[] = '<a href="' . Helpers::e('/vulnerabilities?' . http_build_query($sinceQuery + ['seen_since' => $previousLoginAt])) . '"><strong>'
+            . number_format($changesSince['new']) . '</strong> new finding' . ($changesSince['new'] === 1 ? '' : 's') . '</a>'
+            . ($sevBits !== [] ? ' (' . Helpers::e(implode(', ', $sevBits)) . ')' : '');
+    }
+    if ($changesSince['fixed'] > 0) {
+        $sinceParts[] = '<a href="' . Helpers::e('/trends' . ($sinceQuery !== [] ? '?' . http_build_query($sinceQuery) : '')) . '"><strong>'
+            . number_format($changesSince['fixed']) . '</strong> fixed</a>';
+    }
+    if ($changesSince['new_assets'] > 0) {
+        $sinceParts[] = '<strong>' . number_format($changesSince['new_assets']) . '</strong> new asset' . ($changesSince['new_assets'] === 1 ? '' : 's');
+    }
+    if ($changesSince['stopped_reporting'] > 0) {
+        $sinceParts[] = '<a href="' . Helpers::e('/assets?' . http_build_query($sinceQuery + ['stale' => 1])) . '"><strong>'
+            . number_format($changesSince['stopped_reporting']) . '</strong> asset' . ($changesSince['stopped_reporting'] === 1 ? '' : 's') . ' stopped reporting</a>';
+    }
+?>
+<?php // Every value in $sinceParts is built above from ints and Helpers::e()-escaped URLs. ?>
+<div class="since-banner">
+    <span class="since-banner-label">Since you last signed in <span class="muted">(<?= Helpers::e(Helpers::displayDateTime($previousLoginAt, 'D d/m/Y H:i')) ?>)</span>:</span>
+    <?php if ($sinceParts === []): ?>
+    <span class="muted">nothing has changed<?= $viewTagId !== null ? ' in this tag' : '' ?>.</span>
+    <?php else: ?>
+    <?= '<span>' . implode('</span> <span class="since-banner-sep" aria-hidden="true">&middot;</span> <span>', $sinceParts) . '</span>' ?>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
+<?php if ($ceCountdown !== []): ?>
+<div class="ce-countdown">
+    <?php foreach ($ceCountdown as $cd):
+        $failsOnDay = (int)($cd['projected_fail'] ?? 0);
+        $when = $cd['days'] === 0 ? 'today' : ($cd['days'] === 1 ? 'tomorrow' : 'in ' . $cd['days'] . ' days');
+    ?>
+    <div class="ce-countdown-item <?= $failsOnDay > 0 ? 'ce-banner-fail' : 'ce-banner-pass' ?>">
+        <div class="ce-countdown-when">
+            <span class="ce-countdown-days mono"><?= $cd['days'] === 0 ? 'Today' : ($cd['days'] === 1 ? '1 day' : (int)$cd['days'] . ' days') ?></span>
+            <span class="ce-countdown-date"><?= Helpers::e((new \DateTimeImmutable($cd['date']))->format('D d/m/Y')) ?></span>
+        </div>
+        <div class="ce-countdown-text">
+            <strong><?= Helpers::e($cd['name']) ?></strong>: CE+ assessment <?= Helpers::e($when) ?>.
+            <?php if ($cd['fail'] > 0): ?>
+            <strong class="mono"><?= number_format($cd['fail']) ?></strong> of <?= number_format($cd['hosts']) ?> host<?= $cd['hosts'] === 1 ? '' : 's' ?> would fail today<?= $failsOnDay > $cd['fail'] ? ', rising to <strong class="mono">' . number_format($failsOnDay) . '</strong> on the day unless more is patched' : '' ?>.
+            <?php elseif ($failsOnDay > 0): ?>
+            All <?= number_format($cd['hosts']) ?> host<?= $cd['hosts'] === 1 ? '' : 's' ?> would pass today, but <strong class="mono"><?= number_format($failsOnDay) ?></strong> would fail on the day unless patched first.
+            <?php else: ?>
+            All <?= number_format($cd['hosts']) ?> host<?= $cd['hosts'] === 1 ? '' : 's' ?> on track to pass, on what Qualys reports today.
+            <?php endif; ?>
+        </div>
+        <a class="btn btn-sm btn-secondary" href="/ce_readiness?<?= Helpers::e(http_build_query(['view_tag' => $cd['id']])) ?>">What to fix</a>
+    </div>
+    <?php endforeach; ?>
+    <?php if ($ceCountdownMore > 0): ?>
+    <p class="ce-countdown-more"><a href="/ce_readiness">+<?= number_format($ceCountdownMore) ?> more upcoming assessment<?= $ceCountdownMore === 1 ? '' : 's' ?> on CE+ Readiness &rarr;</a></p>
+    <?php endif; ?>
 </div>
 <?php endif; ?>
 
