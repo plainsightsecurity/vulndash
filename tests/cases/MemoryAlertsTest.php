@@ -105,3 +105,24 @@ test('off switch and /proc parsing', function () {
     eq(ServerHealth::swapCounters("nr_free_pages 1\npswpin 123\npswpout 456\n"), ['in' => 123, 'out' => 456]);
     eq(ServerHealth::swapCounters("nothing here"), null);
 });
+
+test('moderate swapping with memory to spare does not alert (5 Dec case)', function () {
+    seed_estate();
+    $t = time();
+    // 65 pages/s for two intervals with 725 MB available: Linux making room for cache.
+    $sw = fn (int $i) => ['in' => $i * 900 * 33, 'out' => $i * 900 * 32];
+    foreach (range(0, 3) as $i) {
+        eq(mem_mail(fn () => MA::check($t + $i * 900, false, fake_mem(725, 514), $sw($i)))[1], [], "725 MB free, reading $i");
+    }
+});
+
+test('the same swapping alerts once available memory is under 600 MB', function () {
+    seed_estate();
+    $t = time();
+    $sw = fn (int $i) => ['in' => $i * 900 * 33, 'out' => $i * 900 * 32];
+    MA::check($t, false, fake_mem(500), $sw(0));
+    MA::check($t + 900, false, fake_mem(500), $sw(1));
+    [$r, $mails] = mem_mail(fn () => MA::check($t + 1800, false, fake_mem(500), $sw(2)));
+    eq(count($mails), 1);
+    ok(str_contains($r['problems'][0], 'swapping'), $r['problems'][0]);
+});

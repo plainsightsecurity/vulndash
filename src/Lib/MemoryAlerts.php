@@ -12,7 +12,15 @@ namespace VulnDash\Lib;
  *   - swapping: pages moving in and out of swap at alerts.swap_pages_per_sec
  *               or more (default 25, about 100 KB/s), averaged since the
  *               last check. Swap that's merely in use doesn't count: that's
- *               idle memory parked on disk and costs nothing.
+ *               idle memory parked on disk and costs nothing. Since
+ *               2026-12-05, swapping only counts when it matters: available
+ *               memory is also under twice the low threshold (600 MB by
+ *               default), or the swapping is SWAP_HEAVY_FACTOR times the
+ *               limit (100 pages/s by default). With plenty of memory free,
+ *               moderate swapping is just Linux making room for disk cache
+ *               while a big job (the midday knowledge base sync then the
+ *               KEV / EPSS rebuild, on 5 Dec at 65 pages/s with 725 MB
+ *               available) reads a lot - harmless, and not worth an email.
  *
  * It has to last for two checks in a row (about half an hour) before an
  * email goes out, so a one-off spike during a sync or the nightly backup
@@ -26,6 +34,10 @@ final class MemoryAlerts
 {
     public const DEFAULT_LOW_MB = 300;
     public const DEFAULT_SWAP_PAGES_PER_SEC = 25;
+    /** Swapping alone counts if available memory is under this many times the low threshold... */
+    public const SWAP_MEMORY_FACTOR = 2;
+    /** ...or if it's this many times alerts.swap_pages_per_sec, however much memory is free. */
+    public const SWAP_HEAVY_FACTOR = 4;
     public const STREAK = 2;
     private const RECOVERY_MARGIN_MB = 100;
 
@@ -72,7 +84,8 @@ final class MemoryAlerts
         $availMb = $mem['mem_available'] / 1048576;
         $swapLimit = max(1, (int)(Config::get('alerts.swap_pages_per_sec') ?? self::DEFAULT_SWAP_PAGES_PER_SEC));
         $low = $availMb < $lowMb;
-        $swapping = $rate !== null && $rate >= $swapLimit;
+        $swapping = $rate !== null && $rate >= $swapLimit
+            && ($availMb < self::SWAP_MEMORY_FACTOR * $lowMb || $rate >= self::SWAP_HEAVY_FACTOR * $swapLimit);
         $bad = $low || $swapping;
 
         $state['streak'] = $bad ? (int)$state['streak'] + 1 : 0;

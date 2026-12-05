@@ -486,7 +486,10 @@ HC_PING_KEY=
 17,37,57 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run agent-uninstalls php /var/www/dashboard.plainsightsecurity.co.uk/scripts/process_agent_uninstalls.php --confirm >> /var/log/vulndash/deletion.log 2>&1
 
 # --- No Qualys calls ---
-30 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run exploit-intel-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_exploit_intel.php >> /var/log/vulndash/exploit_intel.log 2>&1
+# At :50, not straight after the knowledge base sync (:10): both read big tables, and
+# 40 minutes apart they don't compete for MySQL's cache (2026-12-05). Still after it,
+# so the rollup uses the fresh CVE mappings; done well before the KEV alerts at :55.
+50 0,6,12,18 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run exploit-intel-sync php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_exploit_intel.php >> /var/log/vulndash/exploit_intel.log 2>&1
 0 7 * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run activity-notifications php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_notifications.php >> /var/log/vulndash/notifications.log 2>&1
 55 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run kev-alerts php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_kev_alerts.php >> /var/log/vulndash/kev_alerts.log 2>&1
 5,20,35,50 * * * *  /var/www/dashboard.plainsightsecurity.co.uk/scripts/cron-run sync-alerts php /var/www/dashboard.plainsightsecurity.co.uk/scripts/send_sync_alerts.php >> /var/log/vulndash/sync_alerts.log 2>&1
@@ -687,7 +690,10 @@ and `src/Lib/ServerHealthAlerts.php`.
 **Memory.** The same 15-minute job emails admins when the server is short
 of memory: available memory under `alerts.memory_low_mb` (default 300 MB),
 or pages actively moving in and out of swap at `alerts.swap_pages_per_sec`
-(default 25, about 100 KB/s) - swap that's merely in use doesn't count. It
+(default 25, about 100 KB/s) - swap that's merely in use doesn't count, and
+swapping only counts when available memory is also under twice the low
+threshold or the rate is four times the limit, so Linux making room for disk
+cache during a big job, with memory to spare, doesn't email. It
 must last two checks in a row (about half an hour) so a spike during a sync
 or the backup doesn't alert; reminders every `alerts.sync_reminder_hours`
 while it lasts, and one "back to normal" email. The dashboard's Server card
@@ -879,7 +885,7 @@ Suggested cron (as www-data), staggered off the Qualys jobs - four times a day:
 
 ```cron
 # Exploit intelligence (CISA KEV + FIRST EPSS) - both feeds update at most daily
-30 0,6,12,18 * * * php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_exploit_intel.php >> /var/log/vulndash/exploit_intel.log 2>&1
+50 0,6,12,18 * * * php /var/www/dashboard.plainsightsecurity.co.uk/scripts/sync_exploit_intel.php >> /var/log/vulndash/exploit_intel.log 2>&1
 ```
 
 **Outbound access:** this box must be able to reach the two feed hosts over
